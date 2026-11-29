@@ -41,8 +41,7 @@ public:
     void beginFrame();
     void endFrame();
     void clearScreen(Color color);
-    bool sampleRenderedAverage(float x, float y, float width, float height, std::array<float, 3>& rgb,
-                               std::array<float, 2>& embeddedInsets);
+    bool sampleRenderedAverage(float x, float y, float width, float height, std::array<float, 3>& rgb);
     void setUiTransform(float safeAreaFraction, float textScale);
     void beginClipRect(float x, float y, float w, float h);
     void endClipRect();

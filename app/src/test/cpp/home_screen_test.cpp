@@ -302,6 +302,31 @@ int main() {
     mergeHomeResumeCandidates(unknownResume, {friendsE18});
     assert(unknownResume.size() == 1);
 
+    // Persisted local stops must not undo the fresh server reconciliation.
+    JellyfinSession lounge;
+    lounge.server = "https://jellyfin.example";
+    lounge.userId = "lounge";
+    lounge.token = "test";
+    const auto oldStop = HomeResumeOverlay::Clock::from_time_t(1793516400); // Nov 1, 2026
+    HomeResumeOverlay staleOverlay;
+    staleOverlay.remember(lounge, friendsE1, 201, false, oldStop);
+    JellyfinHomeData freshHome;
+    freshHome.recentPlayback = {friendsE18};
+    staleOverlay.apply(lounge, freshHome, oldStop + std::chrono::hours(24 * 12));
+    assert(freshHome.rows.empty());
+    // A deliberate rewatch after the server activity still appears.
+    const auto rewatchStop = oldStop + std::chrono::hours(24 * 12);
+    staleOverlay.remember(lounge, friendsE1, 201, false, rewatchStop);
+    staleOverlay.apply(lounge, freshHome, rewatchStop);
+    assert(freshHome.rows.size() == 1 && freshHome.rows[0].items[0].id == friendsE1.id);
+    // Sampling an episode ahead of the current season cannot hide Next Up.
+    JellyfinItem ahead = friendsE9;
+    ahead.parentIndexNumber = 6;
+    JellyfinHomeData nextHome;
+    nextHome.rows = {{"Continue Watching", {ahead}}, {"Next Up", {friendsE19}}};
+    HomeResumeOverlay{}.apply(lounge, nextHome);
+    assert(nextHome.rows.size() == 2 && nextHome.rows[1].items[0].id == friendsE19.id);
+
     // A just-stopped episode is visible even if the server Resume feed is still empty.
     HomeResumeOverlay overlay;
     JellyfinSession brandog;

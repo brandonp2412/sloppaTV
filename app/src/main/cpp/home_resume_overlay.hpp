@@ -1,10 +1,12 @@
 #pragma once
 
 #include "jellyfin_types.hpp"
+#include "home_resume_merge.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -171,8 +173,17 @@ public:
                 if (existing->positionTicks > current.positionTicks) current = *existing;
                 resume->items.erase(existing);
             }
+            // Use the local stop time so an intentional new rewatch survives,
+            // while an old persisted snapshot cannot resurrect a superseded episode.
+            const auto savedTime = Clock::to_time_t(entry->time);
+            std::tm utc{};
+            gmtime_r(&savedTime, &utc);
+            char date[32]{};
+            std::strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%SZ", &utc);
+            current.lastPlayedDate = date;
             resume->items.insert(resume->items.begin(), std::move(current));
         }
+        if (resume != home.rows.end()) mergeHomeResumeCandidates(resume->items, home.recentPlayback);
         bool emptiedNextUp = false;
         const auto current = std::find_if(home.rows.begin(), home.rows.end(),
                                           [](const JellyfinHomeRow& row) { return row.title == "Continue Watching"; });
@@ -191,6 +202,10 @@ public:
                         // the next unwatched episode (S4E19).
                         if (item.parentIndexNumber >= 0 && resumed.parentIndexNumber >= 0 && item.indexNumber >= 0 &&
                             resumed.indexNumber >= 0) {
+                            if (item.parentIndexNumber < resumed.parentIndexNumber ||
+                                (item.parentIndexNumber == resumed.parentIndexNumber &&
+                                 item.indexNumber < resumed.indexNumber))
+                                return false;
                             if (item.parentIndexNumber == resumed.parentIndexNumber &&
                                 resumed.indexNumber + 1 < item.indexNumber)
                                 return false;

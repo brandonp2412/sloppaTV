@@ -18,6 +18,12 @@ struct FakeRenderer {
         lastTransform = transform;
     }
 
+    void clearScreen(int) {
+        assert(calls == 0);
+        ++clears;
+    }
+
+    int clears = 0;
     int calls = 0;
     uint32_t lastTexture = 0;
     float lastX = 0.0f;
@@ -84,5 +90,27 @@ int main() {
     assert(near(renderer.lastHeight, 1080.0f));
     assert(renderer.lastTransform == transform);
 
+    FakeRenderer pillarboxed;
+    renderPlayerVideoWithAmbientBackground(pillarboxed, fit, transform, true, 1);
+    assert(pillarboxed.clears == 1 && pillarboxed.calls == 1);
+    assert(near(pillarboxed.lastHeight, 1080.0f));
+    PlayerVideoRenderState full = fit;
+    full.sourceWidth = 1920;
+    FakeRenderer fullscreen;
+    renderPlayerVideoWithAmbientBackground(fullscreen, full, transform, true, 1);
+    assert(fullscreen.clears == 0 && fullscreen.calls == 1);
+    assert(near(fullscreen.lastY, 0.0f) && near(fullscreen.lastHeight, 1080.0f));
+    PlayerVideoRenderState wide = fit;
+    wide.sourceWidth = 2560;
+    FakeRenderer letterboxed;
+    renderPlayerVideoWithAmbientBackground(letterboxed, wide, transform, true, 1);
+    assert(letterboxed.clears == 1 && letterboxed.calls == 1);
+    assert(near(letterboxed.lastY, 135.0f) && near(letterboxed.lastHeight, 810.0f));
+    FakeRenderer disabled;
+    renderPlayerVideoWithAmbientBackground(disabled, fit, transform, false, 1);
+    assert(disabled.clears == 0 && disabled.calls == 1);
+    FakeRenderer filled;
+    renderPlayerVideoWithAmbientBackground(filled, fill, transform, true, 1);
+    assert(filled.clears == 0 && filled.calls == 1);
     return 0;
 }

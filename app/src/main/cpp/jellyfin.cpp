@@ -465,14 +465,22 @@ ApiValueResult<JellyfinHomeData> JellyfinClient::loadHomeCore(const JellyfinSess
             session.server + "/Users/" + session.userId + "/Items?Recursive=true&IncludeItemTypes=Movie,Episode" +
                 "&SortBy=DatePlayed&SortOrder=Descending&Limit=100&EnableUserData=true" + common,
             headers(&session, session.deviceId)));
-        if (!fallback.ok) return resume;
+        if (!fallback.ok) return std::pair{std::move(resume), std::vector<JellyfinItem>{}};
         if (!resume.ok) {
             resume.value.clear();
             resume.error.clear();
             resume.ok = true;
         }
-        mergeHomeResumeCandidates(resume.value, std::move(fallback.value));
-        return resume;
+        mergeHomeResumeCandidates(resume.value, fallback.value);
+        // Preserve completed episodes as evidence for reconciling local stop snapshots.
+        return std::pair{std::move(resume), std::move(fallback.value)};
+    });
+
+    auto nextUpFuture = std::async(std::launch::async, [this, &session, &common] {
+        return parseItemList(http_.request("GET",
+                                           session.server + "/Shows/NextUp?UserId=" + session.userId +
+                                               "&Limit=30&EnableResumable=false&EnableUserData=true" + common,
+                                           headers(&session, session.deviceId)));
     });
 
     auto views = viewsFuture.get();
@@ -485,11 +493,19 @@ ApiValueResult<JellyfinHomeData> JellyfinClient::loadHomeCore(const JellyfinSess
         result.value.rows.push_back({"My Media", result.value.views});
     }
 
-    auto resume = resumeFuture.get();
+    auto [resume, recentPlayback] = resumeFuture.get();
+    result.value.recentPlayback = std::move(recentPlayback);
     if (resume.ok) {
         if (!resume.value.empty()) result.value.rows.push_back({"Continue Watching", std::move(resume.value)});
     } else {
         addWarning("Continue Watching unavailable");
+    }
+
+    auto nextUp = nextUpFuture.get();
+    if (nextUp.ok) {
+        if (!nextUp.value.empty()) result.value.rows.push_back({"Next Up", std::move(nextUp.value)});
+    } else {
+        addWarning("Next Up unavailable");
     }
 
     result.ok = true;

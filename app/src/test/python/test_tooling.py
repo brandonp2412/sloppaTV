@@ -429,7 +429,7 @@ class WaydroidToolingTest(unittest.TestCase):
         self.assertIn("# A listing-only refresh is intentionally independent", workflow)
         self.assertIn("*x86_64-release.apk", workflow)
         self.assertIn("Capturing screenshots from $screenshot_apk", workflow)
-        self.assertIn("needs: [build, screenshots, release-gate, publish-play-store]", workflow)
+        self.assertIn("needs: [build, screenshots, publish-play-store]", workflow)
         self.assertRegex(workflow, r"needs:\s*(?:screenshots|\[[^\n]*\bscreenshots\b[^\n]*\])")
         self.assertIn("python3 tools/sync_play_store_screenshots.py --source artifacts/ci-screenshots", workflow)
         self.assertIn('ruby-version: "3.4"', workflow)
@@ -438,7 +438,16 @@ class WaydroidToolingTest(unittest.TestCase):
         self.assertIn('expected_sha1="108F6DFFAD1F2307495808AFF7D89E07B1892DEF"', workflow)
         self.assertIn('release_aab="$(realpath "$release_aab")"', workflow)
         self.assertIn("bundle exec fastlane android production_artifact", workflow)
-        self.assertIn("generate_release_notes: true", workflow)
+        self.assertNotIn("generate_release_notes: true", workflow)
+        self.assertEqual(workflow.count("RELEASE_NOTES: ${{ inputs.release_notes }}"), 3)
+        self.assertIn('python3 scripts/release_notes.py "$RUNNER_TEMP/authored-release-notes.txt"\n', workflow)
+        self.assertIn(
+            'python3 scripts/release_notes.py "$RUNNER_TEMP/authored-release-notes.txt" "$release_notes"', workflow
+        )
+        self.assertIn(
+            'python3 scripts/release_notes.py "$RUNNER_TEMP/authored-release-notes.txt" release-notes.txt', workflow
+        )
+        self.assertIn("body_path: release-notes.txt", workflow)
         self.assertNotIn("Automated Android release from main with per-architecture APKs.", workflow)
         fastfile = (ROOT / "fastlane" / "Fastfile").read_text(encoding="utf-8")
         self.assertIn("File.expand_path(configured, project_root)", fastfile)

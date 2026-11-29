@@ -239,7 +239,7 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
                               PlaybackCoordinator& playbackCoordinator, PlayerScreenState& playerScreenState,
                               TrickplayPreviewState& trickplayState, const AppSettings& settings,
                               const JellyfinSession& session, ArtworkLike& artwork,
-                              std::chrono::steady_clock::time_point lastInteraction, bool isRemux) {
+                              std::chrono::steady_clock::time_point lastInteraction, bool isRemux, bool queueVisible) {
     PlayerPresentationUi<ArtworkLike> ui(renderer, artwork, session, settings, lastInteraction);
     const PlayerStatus status = player.status();
     const auto now = std::chrono::steady_clock::now();
@@ -261,39 +261,18 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
             .logicalHeight = Renderer::logicalHeight(),
         };
         const PlayerVideoBounds videoBounds = playerVideoBounds(videoState);
-        const bool hasLetterboxBars =
-            videoState.zoomMode == VideoZoomMode::Fit &&
-            (videoBounds.x > 1.0f || videoBounds.y > 1.0f || videoBounds.width < videoState.logicalWidth - 2.0f ||
-             videoBounds.height < videoState.logicalHeight - 2.0f);
         auto& ambientBars = playerScreenState.ambientBars();
         const bool adaptiveBarsActive = settings.ambientLetterboxBars && videoState.zoomMode == VideoZoomMode::Fit;
         const AmbientBarColor ambient = ambientBars.displayColor(now);
-        if (adaptiveBarsActive && hasLetterboxBars) {
-            renderer.clearScreen(Color{ambient.r, ambient.g, ambient.b, 1.0f});
-        }
-        renderPlayerVideo(renderer, videoState, videoSurface.transform());
+        renderPlayerVideoWithAmbientBackground(renderer, videoState, videoSurface.transform(), adaptiveBarsActive,
+                                               Color{ambient.r, ambient.g, ambient.b, 1.0f});
         if (adaptiveBarsActive && status == PlayerStatus::Playing && ambientBars.sampleDue(now)) {
             std::array<float, 3> sample{};
-            std::array<float, 2> embeddedSample{};
             if (renderer.sampleRenderedAverage(videoBounds.x, videoBounds.y, videoBounds.width, videoBounds.height,
-                                               sample, embeddedSample)) {
+                                               sample)) {
                 ambientBars.addSample(AmbientBarColor{sample[0], sample[1], sample[2]}, now);
-                ambientBars.observeEmbeddedInsets(embeddedSample);
             } else {
                 ambientBars.noteSampleAttempt(now);
-            }
-        }
-        if (adaptiveBarsActive) {
-            const auto insets = ambientBars.embeddedInsets();
-            const Color barColor{ambient.r, ambient.g, ambient.b, 1.0f};
-            if (insets[0] > 0.0f) {
-                renderer.screenRect(0.0f, videoBounds.y, videoState.logicalWidth, videoBounds.height * insets[0],
-                                    barColor);
-            }
-            if (insets[1] > 0.0f) {
-                const float barTop = videoBounds.y + videoBounds.height * (1.0f - insets[1]);
-                renderer.screenRect(0.0f, barTop, videoState.logicalWidth, videoBounds.y + videoBounds.height - barTop,
-                                    barColor);
             }
         }
     }
@@ -316,6 +295,11 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
     const bool preparingInitialPlayback = resolving || status == PlayerStatus::Preparing;
     const bool showOverlay = (preparingInitialPlayback && playerScreenState.preparationOverlayEnabled()) ||
                              buffer.interrupted() || userOverlayVisible || playerScreenState.skipDisablePromptVisible();
+    const float idleOpacity = playerScreenState.idleOverlay().observe(
+        status == PlayerStatus::Paused && videoSurface.ready() && !resolving && !buffer.interrupted() &&
+            !queueVisible && !playerScreenState.subtitleOffsetOverlayVisible() &&
+            playerScreenState.trackPicker() == PlayerTrackPicker::None && !playerScreenState.skipDisablePromptVisible(),
+        lastInteraction, now);
     std::string subtitleText = player.subtitleText();
     if (playbackCoordinator.tracks().subtitleEnabled() && !playbackCoordinator.tracks().subtitleCues().empty()) {
         const SubtitleCue* cue = playbackCoordinator.activeSubtitleCue(playerScreenState.positionMs());
@@ -366,6 +350,16 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
 
     // The status and Remux progress belong to the playback controls. When the
     // overlay is dismissed or times out, render no standalone status text.
+    if (idleOpacity > 0.0f && !showOverlay) {
+        const std::time_t wallNow = std::time(nullptr);
+        renderPlayerIdleOverlay(
+            renderer, Renderer::logicalWidth(), Renderer::logicalHeight(), idleOpacity,
+            formatLocalClock(wallNow, settings.clock24Hour), formatLocalDate(wallNow),
+            [&ui](float right, float y, float scale, std::string_view value, Color color, float maxWidth) {
+                ui.drawRightAlignedSingleLine(right, y, scale, value, color, maxWidth);
+            },
+            [](float r, float g, float b, float a) { return Color{r, g, b, a}; });
+    }
     if (!showOverlay) return;
     const std::string waitStatus = playerWaitStatus(resolving, status == PlayerStatus::Preparing,
                                                     playbackCoordinator.tracks().subtitleBusy(), buffer, now);

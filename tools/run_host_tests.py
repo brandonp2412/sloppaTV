@@ -87,6 +87,7 @@ CPP_TESTS = [
     "playback_transition_test.cpp",
     "player_controls_renderer_test.cpp",
     "player_header_renderer_test.cpp",
+    "player_idle_overlay_test.cpp",
     "player_next_up_renderer_test.cpp",
     "player_overlay_renderer_test.cpp",
     "player_progress_renderer_test.cpp",

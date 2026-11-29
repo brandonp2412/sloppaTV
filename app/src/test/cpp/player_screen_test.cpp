@@ -321,43 +321,6 @@ int main() {
     assert(std::abs(easedAmbient.displayColor(now + 1500ms).b - 0.125f) < 0.001f);
     easedAmbient.reset();
     assert(easedAmbient.displayColor(now + 2s).b == 0.0f);
-    AmbientFramePixels letterboxedPixels{};
-    for (int y = 14; y < kAmbientSampleHeight - 14; ++y) {
-        for (int x = 0; x < kAmbientSampleWidth; ++x) {
-            const std::size_t offset = static_cast<std::size_t>(y * kAmbientSampleWidth + x) * 4;
-            letterboxedPixels[offset] = 140;
-            letterboxedPixels[offset + 1] = 80;
-            letterboxedPixels[offset + 2] = 50;
-            letterboxedPixels[offset + 3] = 255;
-        }
-    }
-    const auto detectedInsets = detectEmbeddedLetterboxBars(letterboxedPixels);
-    assert(detectedInsets[0] > 0.12f && detectedInsets[0] < 0.14f);
-    assert(detectedInsets[1] > 0.12f && detectedInsets[1] < 0.14f);
-    AmbientBarColorState encodedAmbient;
-    encodedAmbient.observeEmbeddedInsets(detectedInsets);
-    assert(encodedAmbient.embeddedInsets()[0] == 0.0f);
-    encodedAmbient.observeEmbeddedInsets(detectedInsets);
-    assert(encodedAmbient.embeddedInsets()[0] > 0.12f);
-    for (int i = 0; i < 5; ++i) encodedAmbient.observeEmbeddedInsets({});
-    assert(encodedAmbient.embeddedInsets()[0] > 0.12f);
-    encodedAmbient.observeEmbeddedInsets({});
-    assert(encodedAmbient.embeddedInsets()[0] == 0.0f);
-    encodedAmbient.observeEmbeddedInsets(detectedInsets);
-    encodedAmbient.observeEmbeddedInsets(detectedInsets);
-    encodedAmbient.reset();
-    assert(encodedAmbient.embeddedInsets()[0] == 0.0f);
-    assert(detectEmbeddedLetterboxBars(AmbientFramePixels{})[0] == 0.0f);
-    for (int y = 6; y < 14; ++y) {
-        for (int x = 0; x < kAmbientSampleWidth; ++x) {
-            const std::size_t offset = static_cast<std::size_t>(y * kAmbientSampleWidth + x) * 4;
-            letterboxedPixels[offset] = 140;
-            letterboxedPixels[offset + 1] = 80;
-            letterboxedPixels[offset + 2] = 50;
-        }
-    }
-    assert(detectEmbeddedLetterboxBars(letterboxedPixels)[0] == 0.0f);
-
     state.openTrackPicker(PlayerTrackPicker::Subtitle, {{-1, "Off", false}, {6, "English", true}, {9, "French", false}},
                           now);
     assert(state.trackPicker() == PlayerTrackPicker::Subtitle);

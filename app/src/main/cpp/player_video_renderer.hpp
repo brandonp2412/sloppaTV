@@ -46,3 +46,17 @@ void renderPlayerVideo(RendererLike& renderer, const PlayerVideoRenderState& sta
     const PlayerVideoBounds bounds = playerVideoBounds(state);
     renderer.externalImage(state.texture, bounds.x, bounds.y, bounds.width, bounds.height, transform);
 }
+
+// The decoded image may contain black scenes or temporary encoded bars. Never
+// paint over its pixels: ambient color is only a background behind fitted video.
+template <typename RendererLike, typename TransformLike, typename ColorLike>
+void renderPlayerVideoWithAmbientBackground(RendererLike& renderer, const PlayerVideoRenderState& state,
+                                            const TransformLike& transform, bool enabled, ColorLike color) {
+    const auto bounds = playerVideoBounds(state);
+    if (enabled && state.zoomMode == VideoZoomMode::Fit &&
+        (bounds.x > 1.0f || bounds.y > 1.0f || bounds.width < state.logicalWidth - 2.0f ||
+         bounds.height < state.logicalHeight - 2.0f)) {
+        renderer.clearScreen(color);
+    }
+    renderPlayerVideo(renderer, state, transform);
+}

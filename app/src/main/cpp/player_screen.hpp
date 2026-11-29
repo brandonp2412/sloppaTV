@@ -2,6 +2,7 @@
 
 #include "media_player_policy.hpp"
 #include "player_buffer_indicator.hpp"
+#include "player_idle_overlay.hpp"
 #include "player_ambient_bars.hpp"
 
 #include <algorithm>
@@ -98,6 +99,7 @@ public:
         resumeOnFocus_ = false;
         resetSkipButtonInteraction();
         ambientBars_.reset();
+        idleOverlay_.reset();
         resetPosition();
     }
 
@@ -130,6 +132,7 @@ public:
         pendingSeekRecoveryEnabled_ = false;
         resetSkipButtonInteraction();
         ambientBars_.reset();
+        idleOverlay_.reset();
     }
 
     void prepareForEpisodeAdvance(TimePoint now) {
@@ -514,6 +517,8 @@ public:
         cancelSkipButtonPress();
     }
 
+    PlayerIdleOverlay& idleOverlay() { return idleOverlay_; }
+
     AmbientBarColorState& ambientBars() { return ambientBars_; }
 
     const AmbientBarColorState& ambientBars() const { return ambientBars_; }
@@ -585,4 +590,5 @@ private:
     std::string skipDisableSeriesName_;
     PlayerBufferIndicator bufferIndicator_;
     AmbientBarColorState ambientBars_;
+    PlayerIdleOverlay idleOverlay_;
 };

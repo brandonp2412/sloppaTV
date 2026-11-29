@@ -172,7 +172,8 @@ void renderAppScreenFrame(AppScreenPresentationFrame<UiLike, ArtworkLike> frame)
         case Screen::Player:
             renderPlayerPresentation(frame.renderer, frame.player, frame.videoSurface, frame.playbackCoordinator,
                                      frame.playerScreenState, frame.trickplayState, frame.settings, frame.session,
-                                     frame.artwork, frame.lastInteraction, frame.serverInfo.isRemux);
+                                     frame.artwork, frame.lastInteraction, frame.serverInfo.isRemux,
+                                     frame.queueState.overlayActive());
             break;
         }
     };

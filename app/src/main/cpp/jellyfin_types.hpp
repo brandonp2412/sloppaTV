@@ -139,6 +139,7 @@ struct JellyfinHomeData {
     std::vector<JellyfinHomeRow> rows;
     std::vector<JellyfinItem> views;
     std::string warning;
+    std::vector<JellyfinItem> recentPlayback; // Reconcile persisted resumes with fresh server activity.
 };
 
 struct JellyfinServerInfo {

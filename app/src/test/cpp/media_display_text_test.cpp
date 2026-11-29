@@ -33,6 +33,7 @@ int main() {
     assert(formatLocalClock(1795408260, false) == "5:31 PM");
     assert(formatLocalClock(1782880260, false) == "4:31 PM");
     assert(formatLocalClock(1795408260, true) == "17:31");
+    assert(formatLocalDate(1795408260) == "Mon 23 Nov 2026");
 
     // Changing the zone in a long-running process must not retain old offsets.
     assert(setenv("TZ", "UTC", 1) == 0);

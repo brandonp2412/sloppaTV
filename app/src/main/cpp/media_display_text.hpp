@@ -72,6 +72,14 @@ inline std::string formatLocalClock(std::time_t instant, bool clock24Hour) {
     return value;
 }
 
+inline std::string formatLocalDate(std::time_t instant) {
+    std::tm local{};
+    localtime_r(&instant, &local);
+    std::ostringstream out;
+    out << std::put_time(&local, "%a ") << local.tm_mday << std::put_time(&local, " %b %Y");
+    return out.str();
+}
+
 inline std::string formatPlaybackTime(int milliseconds) {
     const int totalSeconds = std::max(0, milliseconds / 1000);
     const int hours = totalSeconds / 3600;

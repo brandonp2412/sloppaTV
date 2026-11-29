@@ -28,7 +28,11 @@ inline void projectSeerrHomeRow(std::vector<JellyfinHomeRow>& rows, const std::v
     items.reserve(pending.size());
     for (const auto& media : pending) items.push_back(jellyfinItemFromSeerrMedia(media));
 
-    const auto insertAt = rows.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(1, rows.size()));
+    const auto nextUp =
+        std::find_if(rows.begin(), rows.end(), [](const JellyfinHomeRow& row) { return row.title == "Next Up"; });
+    const auto insertAt = nextUp != rows.end()
+                              ? nextUp + 1
+                              : rows.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(1, rows.size()));
     rows.insert(insertAt, JellyfinHomeRow{
                               .title = std::string(kSeerrHomeRowTitle),
                               .items = std::move(items),

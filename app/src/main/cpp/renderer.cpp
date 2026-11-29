@@ -894,8 +894,7 @@ bool Renderer::ensureScreenSampleTarget() {
     return complete;
 }
 
-bool Renderer::sampleRenderedAverage(float x, float y, float width, float height, std::array<float, 3>& rgb,
-                                     std::array<float, 2>& embeddedInsets) {
+bool Renderer::sampleRenderedAverage(float x, float y, float width, float height, std::array<float, 3>& rgb) {
     constexpr int kSampleWidth = kAmbientSampleWidth;
     constexpr int kSampleHeight = kAmbientSampleHeight;
     if (!ready() || width <= 0.0f || height <= 0.0f || !ensureScreenSampleTarget()) return false;
@@ -933,7 +932,6 @@ bool Renderer::sampleRenderedAverage(float x, float y, float width, float height
         return false;
     }
 
-    embeddedInsets = detectEmbeddedLetterboxBars(pixels);
     uint32_t red = 0;
     uint32_t green = 0;
     uint32_t blue = 0;
