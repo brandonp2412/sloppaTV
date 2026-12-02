@@ -821,6 +821,15 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
         if path.startswith("/Sessions/Playing") or path.endswith("/Progress") or path.endswith("/Stopped"):
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = self.rfile.read(length) if length else b""
+            if path == "/Sessions/Playing/Progress" and payload:
+                try:
+                    progress = json.loads(payload)
+                    if progress.get("IsPaused") is True:
+                        print("fixture playback paused=true", flush=True)
+                except (ValueError, AttributeError):
+                    pass
             self.send_empty()
             return
         self.send_json({})

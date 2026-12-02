@@ -106,7 +106,7 @@ adb -s "$ANDROID_SERIAL" shell wm size 1920x1080
 # Route the Android target's loopback HTTP port to the host fixture. This avoids
 # depending on target-specific host aliases and keeps URL entry deterministic.
 adb -s "$ANDROID_SERIAL" reverse tcp:1024 "tcp:$FIXTURE_PORT"
-timeout --foreground -k 15 240 python3 "$SCRIPT_DIR/waydroid_e2e.py" \
+timeout --foreground -k 15 300 python3 "$SCRIPT_DIR/waydroid_e2e.py" \
     --serial "$ANDROID_SERIAL" \
     --target "$SCREENSHOT_TARGET" \
     screenshots --suite "$SCREENSHOT_SUITE"

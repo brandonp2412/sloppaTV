@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Validate real device captures against every declared fixture suite state."""
+
 import hashlib
 import json
 import struct
@@ -9,8 +10,9 @@ from pathlib import Path
 
 def verify(suite_path: Path, output: Path) -> None:
     suite = json.loads(suite_path.read_text())
-    expected = {step["name"] + ".png": step.get("store", False)
-                for step in suite["steps"] if step["action"] == "capture"}
+    expected = {
+        step["name"] + ".png": step.get("store", False) for step in suite["steps"] if step["action"] == "capture"
+    }
     manifest = json.loads((output / "screenshots.json").read_text())
     assert manifest["suite"] == suite["name"], "Wrong capture suite"
     rows = manifest["screenshots"]

@@ -253,6 +253,7 @@ class WaydroidToolingTest(unittest.TestCase):
                 "02-home",
                 "03-search",
                 "04-search-catalog",
+                "20-search-empty",
                 "05-movie-browse",
                 "06-movie-details",
                 "07-cast",
@@ -260,6 +261,8 @@ class WaydroidToolingTest(unittest.TestCase):
                 "09-item-menu",
                 "10-player-cc-video",
                 "11-player-controls",
+                "21-player-paused",
+                "22-player-paused-clock",
                 "12-series-browse",
                 "13-series-details",
                 "14-seasons",
@@ -271,6 +274,14 @@ class WaydroidToolingTest(unittest.TestCase):
             ],
         )
         self.assertEqual(sum(step.get("store") is True for step in capture_steps), 8)
+        paused_index = next(i for i, step in enumerate(suite["steps"]) if step.get("name") == "21-player-paused")
+        clock_index = next(i for i, step in enumerate(suite["steps"]) if step.get("name") == "22-player-paused-clock")
+        self.assertTrue(
+            any(step.get("contains") == "fixture playback paused=true" for step in suite["steps"][:paused_index])
+        )
+        self.assertGreaterEqual(
+            sum(step.get("wait_seconds", 0) for step in suite["steps"][paused_index:clock_index]), 61
+        )
         search_capture_index = next(
             index
             for index, step in enumerate(suite["steps"])

@@ -1,5 +1,5 @@
 {
-  "name": "ci-visual-catalog",
+  "name": "expanded-playback-catalog",
   "steps": [
     {"action": "restart", "wait_seconds": 3},
     {"action": "capture", "name": "01-login", "store": false},
@@ -27,6 +27,10 @@
     {"action": "fixture_log", "contains": "SearchTerm=Caminandes", "timeout_seconds": 8},
     {"action": "wait", "wait_seconds": 1},
     {"action": "capture", "name": "04-search-catalog", "store": true},
+    {"action": "search", "query": "zznotfound", "wait_seconds": 1},
+    {"action": "fixture_log", "contains": "SearchTerm=zznotfound", "timeout_seconds": 8},
+    {"action": "wait", "wait_seconds": 1},
+    {"action": "capture", "name": "20-search-empty", "store": false},
     {"action": "restart", "wait_seconds": 3},
 
     {"action": "key", "key": "DPAD_DOWN", "wait_seconds": 2},
@@ -85,6 +89,13 @@
     {"action": "key", "key": "DPAD_RIGHT", "wait_seconds": 1.0},
     {"action": "key", "key": "DPAD_UP", "wait_seconds": 0.5},
     {"action": "capture", "name": "11-player-controls", "store": true},
+    {"action": "key", "key": "DPAD_CENTER", "wait_seconds": 0.5},
+    {"action": "fixture_log", "contains": "fixture playback paused=true", "timeout_seconds": 8, "fresh": true},
+    {"action": "capture", "name": "21-player-paused", "store": false},
+    {"action": "wait", "wait_seconds": 30},
+    {"action": "wait", "wait_seconds": 30},
+    {"action": "wait", "wait_seconds": 3},
+    {"action": "capture", "name": "22-player-paused-clock", "store": false},
 
     {"action": "restart", "wait_seconds": 3},
     {"action": "key", "key": "DPAD_DOWN"},

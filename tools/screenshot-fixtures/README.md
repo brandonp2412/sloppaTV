@@ -21,3 +21,27 @@ The fixture uses Blender Foundation / Blender Studio open-movie material. Blende
 - `media/big-buck-bunny-clip.mp4` — H.264 transcode of the 7.3-second CC BY 3.0 Big Buck Bunny bird clip at https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_8_seconds_bird_clip.ogv. Attribution: (c) copyright Blender Foundation | www.bigbuckbunny.org. The transcode removes audio and changes container/codec only.
 
 `build_fixture_artwork.py` creates smaller crops and variants from those sources for library tiles, the fixture profile, series/season cards, episode cards and landscape backdrops. Those derivatives retain the source license and attribution above. The additional `Open Movie Classics`, `Open Worlds`, `Blender Shorts`, and `Modern Open Movies` series are mock Jellyfin anthology groupings used only by the screenshot fixture; their episode titles, descriptions and artwork are based on the openly licensed films above. No fixture media is downloaded during CI.
+
+
+## Isolated Android TV screenshot replay on Linux
+
+The default catalog contains 22 real device captures, including an empty search,
+confirmed paused playback, and the clock shown after one minute of paused idle.
+The eight store images remain explicitly selected by the suite.
+
+Install the Android 36 TV x86_64 system image, then create the dedicated AVD
+with `avdmanager create avd -n sloppatv_screenshot_api36_x64 -k
+"system-images;android-36;android-tv;x86_64" -d tv_1080p` (one command).
+Use Android Emulator 37.3.10 or newer. Run from the repository root:
+
+```sh
+SLOPPATV_APK="$PWD/app/build/outputs/apk/debug/app-debug.apk" tools/run_tv_screenshot_emulator.sh
+```
+
+The launcher runs an independent ADB server (default port 5041), uses a
+read-only AVD session, and disables simulated Wi-Fi/UWB packet streaming
+while retaining loopback fixture transport and real video decoding.
+This configuration avoids the radio/gRPC crashes and ADB disconnects
+observed on Glass; it does not change the system-wide ADB server or
+physical devices. Override ports with SLOPPATV_TV_PORT and SLOPPATV_ADB_PORT.
+``SLOPPATV_SCREENSHOT_SUITE`` can select an alternate suite.
