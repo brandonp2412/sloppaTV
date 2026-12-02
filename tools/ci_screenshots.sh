@@ -9,7 +9,7 @@ readonly SCREENSHOT_TARGET="${SLOPPATV_SCREENSHOT_TARGET:-android-tv-emulator}"
 SCREENSHOT_SUBDIR="$([[ "$SCREENSHOT_TARGET" == "waydroid" ]] && echo e2e-waydroid || echo ci-screenshots)"
 readonly SCREENSHOT_SUBDIR
 readonly SCREENSHOT_DIR="$PROJECT_DIR/artifacts/$SCREENSHOT_SUBDIR"
-readonly SCREENSHOT_SUITE="$SCRIPT_DIR/screenshot-suites/ci-login.json"
+readonly SCREENSHOT_SUITE="${SLOPPATV_SCREENSHOT_SUITE:-$SCRIPT_DIR/screenshot-suites/ci-login.json}"
 readonly FIXTURE_PORT="${SLOPPATV_FIXTURE_PORT:-18096}"
 
 if ! [[ "$FIXTURE_PORT" =~ ^[0-9]+$ ]] || (( FIXTURE_PORT < 1024 || FIXTURE_PORT > 65535 )); then
@@ -111,29 +111,7 @@ timeout --foreground -k 15 240 python3 "$SCRIPT_DIR/waydroid_e2e.py" \
     --target "$SCREENSHOT_TARGET" \
     screenshots --suite "$SCREENSHOT_SUITE"
 
-for screenshot in \
-    01-login \
-    02-home \
-    03-search \
-    04-search-catalog \
-    05-movie-browse \
-    06-movie-details \
-    07-cast \
-    08-person-titles \
-    09-item-menu \
-    10-player-cc-video \
-    11-player-controls \
-    12-series-browse \
-    13-series-details \
-    14-seasons \
-    15-episodes \
-    16-episode-details \
-    17-settings \
-    18-settings-options \
-    19-profiles; do
-    test -s "$SCREENSHOT_DIR/$screenshot.png"
-done
-test -s "$SCREENSHOT_DIR/screenshots.json"
+python3 "$SCRIPT_DIR/verify_screenshot_suite.py" "$SCREENSHOT_SUITE" "$SCREENSHOT_DIR"
 grep -Fq 'POST /Users/AuthenticateByName' "$SCREENSHOT_DIR/fixture-server.log"
 grep -Fq 'GET /Users/fixture-user/Views' "$SCREENSHOT_DIR/fixture-server.log"
 grep -Fq 'POST /Items/movie-big-buck-bunny/PlaybackInfo' "$SCREENSHOT_DIR/fixture-server.log"
