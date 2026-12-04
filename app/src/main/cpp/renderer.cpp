@@ -380,6 +380,8 @@ void Renderer::shutdown() {
             if (externalVbo_) glDeleteBuffers(1, &externalVbo_);
             if (externalVao_) glDeleteVertexArrays(1, &externalVao_);
             if (externalProgram_) glDeleteProgram(externalProgram_);
+            if (screenSampleFence_) glDeleteSync(screenSampleFence_);
+            if (screenSamplePbo_) glDeleteBuffers(1, &screenSamplePbo_);
             if (screenSampleFramebuffer_) glDeleteFramebuffers(1, &screenSampleFramebuffer_);
             if (screenSampleTexture_) glDeleteTextures(1, &screenSampleTexture_);
         }
@@ -413,6 +415,9 @@ void Renderer::shutdown() {
     externalProgramFailed_ = false;
     screenSampleTexture_ = 0;
     screenSampleFramebuffer_ = 0;
+    screenSamplePbo_ = 0;
+    screenSampleFence_ = nullptr;
+    screenSampleCaptured_ = {};
     iconTexture_ = 0;
     fontTexture_ = 0;
     fontOutlineTexture_ = 0;
@@ -894,10 +899,11 @@ bool Renderer::ensureScreenSampleTarget() {
     return complete;
 }
 
-bool Renderer::sampleRenderedAverage(float x, float y, float width, float height, std::array<float, 3>& rgb) {
+bool Renderer::queueAmbientSample(float x, float y, float width, float height,
+                                  AmbientBarColorState::TimePoint captured) {
     constexpr int kSampleWidth = kAmbientSampleWidth;
     constexpr int kSampleHeight = kAmbientSampleHeight;
-    if (!ready() || width <= 0.0f || height <= 0.0f || !ensureScreenSampleTarget()) return false;
+    if (screenSampleFence_ || !ready() || width <= 0.0f || height <= 0.0f || !ensureScreenSampleTarget()) return false;
 
     // The video is already drawn to the window. Sample those exact pixels instead of
     // rendering the external decoder texture a second time (unreliable on some TV GPUs).
@@ -917,38 +923,71 @@ bool Renderer::sampleRenderedAverage(float x, float y, float width, float height
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousDrawFramebuffer);
     while (glGetError() != GL_NO_ERROR) {}
 
+    GLint previousPackBuffer = 0;
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previousPackBuffer);
+    if (!screenSamplePbo_) {
+        glGenBuffers(1, &screenSamplePbo_);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, screenSamplePbo_);
+        glBufferData(GL_PIXEL_PACK_BUFFER, sizeof(AmbientFramePixels), nullptr, GL_STREAM_READ);
+        if (!screenSamplePbo_ || glGetError() != GL_NO_ERROR) {
+            if (screenSamplePbo_) glDeleteBuffers(1, &screenSamplePbo_);
+            screenSamplePbo_ = 0;
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(previousPackBuffer));
+            return false;
+        }
+    } else {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, screenSamplePbo_);
+    }
+
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, screenSampleFramebuffer_);
     glBlitFramebuffer(left, bottom, right, top, 0, 0, kSampleWidth, kSampleHeight, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, screenSampleFramebuffer_);
 
-    AmbientFramePixels pixels{};
-    glReadPixels(0, 0, kSampleWidth, kSampleHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    // Read into GPU-managed storage. Never map until the fence has signaled;
+    // EGL's normal frame swap submits the command stream.
+    glReadPixels(0, 0, kSampleWidth, kSampleHeight, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     const GLenum error = glGetError();
+    if (error == GL_NO_ERROR) screenSampleFence_ = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(previousPackBuffer));
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previousReadFramebuffer));
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previousDrawFramebuffer));
-    if (error != GL_NO_ERROR) {
-        __android_log_print(ANDROID_LOG_WARN, kTag, "Adaptive bars framebuffer sample failed: 0x%x", error);
+    if (!screenSampleFence_) {
+        // Do not reuse storage for an unfenced command; deletion is deferred by GL.
+        glDeleteBuffers(1, &screenSamplePbo_);
+        screenSamplePbo_ = 0;
+        __android_log_print(ANDROID_LOG_WARN, kTag, "Adaptive bars async sample failed: 0x%x", error);
+        return false;
+    }
+    screenSampleCaptured_ = captured;
+    return true;
+}
+
+bool Renderer::pollAmbientSample(AmbientFramePixels& pixels, AmbientBarColorState::TimePoint& captured) {
+    if (!ready() || !screenSampleFence_) return false;
+    const GLenum status = glClientWaitSync(screenSampleFence_, 0, 0);
+    if (status == GL_TIMEOUT_EXPIRED) return false;
+    glDeleteSync(screenSampleFence_);
+    screenSampleFence_ = nullptr;
+    if (status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED) {
+        glDeleteBuffers(1, &screenSamplePbo_);
+        screenSamplePbo_ = 0;
         return false;
     }
 
-    uint32_t red = 0;
-    uint32_t green = 0;
-    uint32_t blue = 0;
-    constexpr int firstContentRow = kSampleHeight / 4;
-    constexpr int lastContentRow = kSampleHeight * 3 / 4;
-    for (int row = firstContentRow; row < lastContentRow; ++row) {
-        for (int col = 0; col < kSampleWidth; ++col) {
-            const size_t offset = static_cast<size_t>(row * kSampleWidth + col) * 4;
-            red += pixels[offset];
-            green += pixels[offset + 1];
-            blue += pixels[offset + 2];
-        }
+    GLint previousPackBuffer = 0;
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previousPackBuffer);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, screenSamplePbo_);
+    const auto* mapped = static_cast<const uint8_t*>(
+        glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, sizeof(AmbientFramePixels), GL_MAP_READ_BIT));
+    bool valid = false;
+    if (mapped) {
+        std::copy_n(mapped, pixels.size(), pixels.begin());
+        valid = glUnmapBuffer(GL_PIXEL_PACK_BUFFER) == GL_TRUE;
     }
-    constexpr float kNormalize = 1.0f / (255.0f * kSampleWidth * (lastContentRow - firstContentRow));
-    rgb = {static_cast<float>(red) * kNormalize, static_cast<float>(green) * kNormalize,
-           static_cast<float>(blue) * kNormalize};
-    return true;
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(previousPackBuffer));
+    captured = screenSampleCaptured_;
+    return valid;
 }
 
 bool Renderer::externalImage(GLuint texture, float x, float y, float w, float h, const std::array<float, 16>& transform,
