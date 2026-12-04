@@ -122,6 +122,22 @@ int main() {
     assert(coordinator.activeSkippableSegment(4500) == nullptr);
     assert(!coordinator.activeSkippableSegmentEndMs(4500));
 
+    // The displayed end time excludes credits, without altering seek/next-up timing.
+    assert(coordinator.contentRemainingMs(1000, 60'000) == 59'000);
+    assert(coordinator.completeMediaSegmentsRequest(
+        coordinatedItem.id, {{.type = "Intro", .startTicks = 10'000'000, .endTicks = 50'000'000},
+                             {.type = "Outro", .startTicks = 500'000'000, .endTicks = 600'000'000}}));
+    assert(coordinator.contentRemainingMs(10'000, 60'000) == 40'000);
+    assert(coordinator.contentRemainingMs(49'999, 60'000) == 1);
+    assert(coordinator.contentRemainingMs(50'000, 60'000) == 0);
+    assert(coordinator.contentRemainingMs(55'000, 60'000) == 0);
+    assert(coordinator.contentRemainingMs(10'000, 0) == 0);
+    assert(coordinator.contentRemainingMs(10'000, 40'000) == 30'000);
+    assert(coordinator.completeMediaSegmentsRequest(
+        coordinatedItem.id, {{.type = "Outro", .startTicks = 0, .endTicks = 600'000'000},
+                             {.type = "Outro", .startTicks = 500'000'000, .endTicks = 400'000'000}}));
+    assert(coordinator.contentRemainingMs(10'000, 60'000) == 50'000);
+
     PlaybackCoordinator mediaSegmentsFailureCoordinator;
     mediaSegmentsFailureCoordinator.activate(coordinatedItem, coordinatedTarget, now);
     assert(mediaSegmentsFailureCoordinator.beginMediaSegmentsRequest(now));

@@ -692,6 +692,17 @@ public:
         return sessionState_.activeSkippableSegment(playbackTicksFromPositionMs(positionMs));
     }
 
+    [[nodiscard]] int contentRemainingMs(int positionMs, int durationMs) const {
+        if (durationMs <= 0) return 0;
+        int contentEndMs = durationMs;
+        for (const auto& segment : sessionState_.mediaSegments()) {
+            if (segment.type != "Outro" || segment.startTicks <= 0 || segment.endTicks <= segment.startTicks) continue;
+            const int startMs = playbackPositionMsFromTicks(segment.startTicks);
+            if (startMs > 0) contentEndMs = std::min(contentEndMs, startMs);
+        }
+        return std::max(0, contentEndMs - std::max(0, positionMs));
+    }
+
     [[nodiscard]] std::optional<int> activeSkippableSegmentEndMs(int positionMs) const {
         const auto* segment = activeSkippableSegment(positionMs);
         if (segment == nullptr) return std::nullopt;

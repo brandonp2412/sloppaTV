@@ -423,8 +423,9 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
     if (settings.showClock) {
         const std::time_t wallNow = std::time(nullptr);
         clockText = formatLocalClock(wallNow, settings.clock24Hour);
-        if (remainingMs > 0 && status == PlayerStatus::Playing && !skipAffordanceVisible) {
-            const std::time_t finishAt = wallNow + static_cast<std::time_t>((remainingMs + 999) / 1000);
+        const int contentRemainingMs = playbackCoordinator.contentRemainingMs(position, duration);
+        if (contentRemainingMs > 0 && status == PlayerStatus::Playing && !skipAffordanceVisible) {
+            const std::time_t finishAt = wallNow + (static_cast<std::time_t>(contentRemainingMs) + 999) / 1000;
             finishLabel = "Ends " + formatLocalClock(finishAt, settings.clock24Hour);
         }
     }
