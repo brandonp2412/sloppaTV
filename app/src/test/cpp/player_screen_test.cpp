@@ -281,11 +281,11 @@ int main() {
     auto& ambient = state.ambientBars();
     assert(ambient.sampleDue(now));
     ambient.addSample({1.0f, 0.5f, 0.25f}, now);
-    assert(!ambient.sampleDue(now + 99ms));
-    assert(ambient.sampleDue(now + 100ms));
+    assert(!ambient.sampleDue(now + 500ms));
+    assert(ambient.sampleDue(now + 1s));
     ambient.noteSampleAttempt(now + 1s);
-    assert(!ambient.sampleDue(now + 1099ms));
-    assert(ambient.sampleDue(now + 1100ms));
+    assert(!ambient.sampleDue(now + 1500ms));
+    assert(ambient.sampleDue(now + 2s));
     assert(ambient.sampleCount() == 1);
     const auto ambientTarget = ambient.targetColor();
     assert(ambientTarget.r > 0.0f);
@@ -321,60 +321,6 @@ int main() {
     assert(std::abs(easedAmbient.displayColor(now + 1500ms).b - 0.125f) < 0.001f);
     easedAmbient.reset();
     assert(easedAmbient.displayColor(now + 2s).b == 0.0f);
-    auto solidFrame = [](uint8_t r, uint8_t g, uint8_t b) {
-        AmbientFramePixels pixels{};
-        for (std::size_t i = 0; i < pixels.size(); i += 4) {
-            pixels[i] = r;
-            pixels[i + 1] = g;
-            pixels[i + 2] = b;
-            pixels[i + 3] = 255;
-        }
-        return pixels;
-    };
-    const auto redFrame = solidFrame(180, 30, 20);
-    const auto blueFrame = solidFrame(20, 30, 180);
-    AmbientBarColorState scene;
-    auto capture = [&](const AmbientFramePixels& pixels, auto timestamp) {
-        scene.noteSampleAttempt(timestamp);
-        return scene.addFrame(pixels, timestamp, timestamp + 16ms);
-    };
-    assert(!capture(redFrame, now));
-    assert(!capture(redFrame, now + 100ms));
-    assert(scene.sampleCount() == 1); // preserve the one-second color history cadence
-    assert(capture(blueFrame, now + 200ms));
-    assert(scene.sampleCount() == 1);
-    const auto cutColor = scene.displayColor(now + 216ms);
-    assert(cutColor.b > 0.70f && cutColor.r < 0.08f);
-    const auto stableCutColor = scene.displayColor(now + 250ms);
-    assert(std::abs(stableCutColor.b - cutColor.b) < 0.001f);
-
-    // Motion that relocates content without changing its overall palette is not a cut.
-    auto movingFrame = redFrame;
-    auto shiftedFrame = blueFrame;
-    for (std::size_t i = 0; i < movingFrame.size(); i += 8) {
-        std::copy_n(blueFrame.begin() + i, 4, movingFrame.begin() + i);
-        std::copy_n(redFrame.begin() + i, 4, shiftedFrame.begin() + i);
-    }
-    assert(!ambientSceneCut(movingFrame, shiftedFrame));
-    // Small changes, including a fade, should keep the gradual tint.
-    for (int i = 0; i < 10; ++i) {
-        const auto before = solidFrame(20 + i * 10, 30 + i * 10, 40 + i * 10);
-        const auto after = solidFrame(30 + i * 10, 40 + i * 10, 50 + i * 10);
-        assert(!ambientSceneCut(before, after));
-    }
-    assert(!capture(redFrame, now + 2s)); // never compare across a sampling gap
-    scene.reset();
-    const bool staleCut = scene.addFrame(blueFrame, now + 2s, now + 2016ms);
-    assert(!staleCut); // stale session result
-    assert(scene.sampleCount() == 0);
-    scene.noteSampleAttempt(now + 3s);
-    const bool backloggedCut = scene.addFrame(blueFrame, now + 3s, now + 3400ms);
-    assert(!backloggedCut); // GPU backlog
-    assert(scene.sampleCount() == 0);
-    assert(!capture(redFrame, now + 4s));
-    scene.invalidateFrameHistory();
-    assert(!capture(blueFrame, now + 4100ms)); // resumed playback is not a cut
-
     state.openTrackPicker(PlayerTrackPicker::Subtitle, {{-1, "Off", false}, {6, "English", true}, {9, "French", false}},
                           now);
     assert(state.trackPicker() == PlayerTrackPicker::Subtitle);

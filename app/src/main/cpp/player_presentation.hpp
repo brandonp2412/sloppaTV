@@ -263,22 +263,17 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
         const PlayerVideoBounds videoBounds = playerVideoBounds(videoState);
         auto& ambientBars = playerScreenState.ambientBars();
         const bool adaptiveBarsActive = settings.ambientLetterboxBars && videoState.zoomMode == VideoZoomMode::Fit;
-        const bool visibleBars = videoBounds.x > 1.0f || videoBounds.y > 1.0f ||
-                                 videoBounds.width < videoState.logicalWidth - 2.0f ||
-                                 videoBounds.height < videoState.logicalHeight - 2.0f;
-        const bool sampleActive = adaptiveBarsActive && visibleBars && status == PlayerStatus::Playing;
-        AmbientFramePixels pixels{};
-        AmbientBarColorState::TimePoint captured{};
-        if (!sampleActive) ambientBars.invalidateFrameHistory();
-        if (renderer.pollAmbientSample(pixels, captured) && sampleActive) {
-            ambientBars.addFrame(pixels, captured, now);
-        }
         const AmbientBarColor ambient = ambientBars.displayColor(now);
         renderPlayerVideoWithAmbientBackground(renderer, videoState, videoSurface.transform(), adaptiveBarsActive,
                                                Color{ambient.r, ambient.g, ambient.b, 1.0f});
-        if (sampleActive && ambientBars.sampleDue(now) && !renderer.ambientSamplePending()) {
-            ambientBars.noteSampleAttempt(now);
-            renderer.queueAmbientSample(videoBounds.x, videoBounds.y, videoBounds.width, videoBounds.height, now);
+        if (adaptiveBarsActive && status == PlayerStatus::Playing && ambientBars.sampleDue(now)) {
+            std::array<float, 3> sample{};
+            if (renderer.sampleRenderedAverage(videoBounds.x, videoBounds.y, videoBounds.width, videoBounds.height,
+                                               sample)) {
+                ambientBars.addSample(AmbientBarColor{sample[0], sample[1], sample[2]}, now);
+            } else {
+                ambientBars.noteSampleAttempt(now);
+            }
         }
     }
 

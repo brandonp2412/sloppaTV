@@ -1,7 +1,6 @@
 #pragma once
 
 #include "ui_icons.hpp"
-#include "player_ambient_bars.hpp"
 
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
@@ -42,11 +41,7 @@ public:
     void beginFrame();
     void endFrame();
     void clearScreen(Color color);
-    bool queueAmbientSample(float x, float y, float width, float height, AmbientBarColorState::TimePoint captured);
-
-    [[nodiscard]] bool ambientSamplePending() const { return screenSampleFence_ != nullptr; }
-
-    bool pollAmbientSample(AmbientFramePixels& pixels, AmbientBarColorState::TimePoint& captured);
+    bool sampleRenderedAverage(float x, float y, float width, float height, std::array<float, 3>& rgb);
     void setUiTransform(float safeAreaFraction, float textScale);
     void beginClipRect(float x, float y, float w, float h);
     void endClipRect();
@@ -160,9 +155,6 @@ private:
     bool externalProgramFailed_ = false;
     GLuint screenSampleTexture_ = 0;
     GLuint screenSampleFramebuffer_ = 0;
-    GLuint screenSamplePbo_ = 0;
-    GLsync screenSampleFence_ = nullptr;
-    AmbientBarColorState::TimePoint screenSampleCaptured_{};
     GLuint iconTexture_ = 0;
     GLuint fontTexture_ = 0;
     GLuint fontOutlineTexture_ = 0;
