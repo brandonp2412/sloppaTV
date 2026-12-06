@@ -741,9 +741,13 @@ public:
         return true;
     }
 
-    bool failNextEpisodeRequest(std::string_view expectedItemId, PlaybackContinuationState::TimePoint now) {
+    bool failNextEpisodeRequest(std::string_view expectedItemId, PlaybackContinuationState::TimePoint now,
+                                bool noFollowingEpisode = false) {
         if (sessionState_.activeItem().id != expectedItemId) return false;
-        continuationState_.nextEpisodeRequestFailed(now);
+        if (noFollowingEpisode)
+            continuationState_.markNoFollowingEpisode();
+        else
+            continuationState_.nextEpisodeRequestFailed(now);
         return true;
     }
 

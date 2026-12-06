@@ -24,6 +24,7 @@ struct PlayerControlsRenderState {
     std::string audioTrackLabel;
     std::string subtitleTrackLabel;
     bool subtitleOffsetAvailable = false;
+    bool nextEpisodeAvailable = true;
 };
 
 template <typename RendererLike, typename ColorLike, typename DrawButton, typename FitScale, typename MaterialLabel>
@@ -34,12 +35,20 @@ void renderPlayerControls(RendererLike& renderer, const PlayerControlsRenderStat
     constexpr float controlHeight = 66.0f;
     constexpr float controlGap = 20.0f;
     constexpr float controlY = 925.0f;
-    const std::size_t controlCount = state.subtitleOffsetAvailable ? controlWidths.size() : controlWidths.size() - 1;
-    const float controlGroupWidth = std::accumulate(controlWidths.begin(), controlWidths.begin() + controlCount, 0.0f) +
-                                    controlGap * static_cast<float>(controlCount - 1);
+    // Slots follow PlayerControl order; unavailable controls are left out and the rest re-centre.
+    std::array<std::size_t, 6> slots{};
+    std::size_t controlCount = 0;
+    for (std::size_t slot = 0; slot < controlWidths.size(); ++slot) {
+        if (slot == static_cast<std::size_t>(PlayerControl::NextEpisode) && !state.nextEpisodeAvailable) continue;
+        if (slot == static_cast<std::size_t>(PlayerControl::SubtitleOffset) && !state.subtitleOffsetAvailable) continue;
+        slots[controlCount++] = slot;
+    }
+    float controlGroupWidth = controlGap * static_cast<float>(controlCount - 1);
+    for (std::size_t n = 0; n < controlCount; ++n) controlGroupWidth += controlWidths[slots[n]];
     float x = (state.logicalWidth - controlGroupWidth) * 0.5f;
 
-    for (std::size_t i = 0; i < controlCount; ++i) {
+    for (std::size_t n = 0; n < controlCount; ++n) {
+        const std::size_t i = slots[n];
         const bool selected = i == static_cast<std::size_t>(state.selection);
         const auto tint = selected ? style.focused : style.muted;
         const auto bounds = drawButton(x, controlY, controlWidths[i], controlHeight, selected, i == 1);

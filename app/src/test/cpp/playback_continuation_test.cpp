@@ -41,6 +41,14 @@ int main() {
     assert(!state.nextEpisodeRequested());
     assert(!state.nextItem());
 
+    assert(!state.noFollowingEpisode());
+    state.markNoFollowingEpisode();
+    assert(state.noFollowingEpisode());
+    assert(!state.beginNextEpisodeRequest(requestStart + 1h));
+    state.clearNextEpisode();
+    assert(!state.noFollowingEpisode());
+    assert(state.beginNextEpisodeRequest(requestStart + 1h));
+
     state.clearNextEpisode();
     state.resetAutoplayChain();
     state.setStillWatchingPrompt(false);

@@ -7,7 +7,6 @@
 #include "playback_coordinator.hpp"
 #include "player_controls_renderer.hpp"
 #include "player_header_renderer.hpp"
-#include "player_next_up_renderer.hpp"
 #include "player_overlay_renderer.hpp"
 #include "player_progress_renderer.hpp"
 #include "player_screen.hpp"
@@ -277,9 +276,6 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
         }
     }
 
-    const int remainingMs = playerScreenState.durationMs() > 0
-                                ? std::max(0, playerScreenState.durationMs() - playerScreenState.positionMs())
-                                : 0;
     const JellyfinMediaSegment* activeSkipSegment =
         playbackCoordinator.activeSkippableSegment(playerScreenState.positionMs());
     const bool skipDisabledForSeries = activeSkipSegment && canDisableSkipForSegmentType(activeSkipSegment->type) &&
@@ -289,8 +285,6 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
                                  playerScreenState.controlSelection() == PlayerControl::PlayPause;
     const bool skipAffordanceVisible = skipSegment != nullptr || showSkipRestore;
     const bool userOverlayVisible = playerScreenState.overlayVisible(now);
-    const bool showNextUp = shouldShowNextUpCard(playbackCoordinator.continuation().nextItem().has_value(), remainingMs,
-                                                 userOverlayVisible, skipAffordanceVisible);
     // Show controls during initial loading, but not during episode advancement.
     const bool preparingInitialPlayback = resolving || status == PlayerStatus::Preparing;
     const bool showOverlay = (preparingInitialPlayback && playerScreenState.preparationOverlayEnabled()) ||
@@ -364,35 +358,6 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
     const std::string waitStatus = playerWaitStatus(resolving, status == PlayerStatus::Preparing,
                                                     playbackCoordinator.tracks().subtitleBusy(), buffer, now);
 
-    const auto nextItem = playbackCoordinator.continuation().nextItem();
-    if (showNextUp && nextItem) {
-        renderPlayerNextUp(
-            PlayerNextUpRenderState{
-                .item = *nextItem,
-                .remainingMs = remainingMs,
-            },
-            PlayerNextUpRenderStyle<Color>{
-                .panelCornerRadius = material_tv::cornerMedium,
-                .artworkCornerRadius = material_tv::cornerExtraSmall,
-                .focus = material_tv::primary,
-                .text = material_tv::onSurface,
-                .muted = material_tv::onSurfaceVariant,
-            },
-            [&ui](float x, float y, float width, float height, float radius) {
-                ui.drawModalSurface(x, y, width, height, radius);
-            },
-            [&ui](const JellyfinItem& item, float x, float y, float width, float height, float radius) {
-                return ui.drawHomeArtwork(item, x, y, width, height, radius);
-            },
-            [&ui](const JellyfinItem& item, float x, float y, float width, float height, float radius) {
-                ui.drawArtworkPlaceholder(item, x, y, width, height, radius);
-            },
-            [&ui](float x, float y, float width, float height, float scale, std::string_view value, Color color) {
-                ui.drawLeftAlignedSingleLineFit(x, y, width, height, scale, value, color);
-            },
-            [](const JellyfinItem& item) { return episodeLabel(item); });
-    }
-
     const std::string heading = activeItem.seriesName.empty() ? activeItem.name : activeItem.seriesName;
     const std::string playerEpisodeNumber = episodeNumberLabel(activeItem);
     const std::string secondary =
@@ -404,7 +369,7 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
         PlayerHeaderRenderState{
             .heading = heading,
             .secondary = secondary,
-            .showNextUp = showNextUp,
+            .showNextUp = false,
             .headlineScale = material_tv::type::headline,
             .secondaryY = 42.0f + 11.0f * material_tv::type::headline * uiTextScale(settings.uiTextSize) + 8.0f,
         },
@@ -489,6 +454,7 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
                 .subtitleTrackLabel = playbackCoordinator.trackLabel(PlaybackTrackLabelKind::Subtitle),
                 .subtitleOffsetAvailable = playbackCoordinator.tracks().selectedSubtitleServerIndex() >= 0 &&
                                            !playbackCoordinator.tracks().subtitleBusy(),
+                .nextEpisodeAvailable = !playbackCoordinator.continuation().noFollowingEpisode(),
             },
             PlayerControlsRenderStyle<Color>{
                 .text = material_tv::onSurface,

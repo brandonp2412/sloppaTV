@@ -22,6 +22,7 @@ struct NextEpisodeCompletion {
     bool ok = false;
     JellyfinItem item;
     std::string error;
+    bool noFollowingEpisode = false;
     std::chrono::steady_clock::time_point completedAt;
 };
 
@@ -55,11 +56,13 @@ public:
                               currentItemId = std::move(currentItemId)] {
             auto next = client_.getFollowingEpisodeForSeries(session, seriesId, currentItemId);
             if (!next.ok) {
+                const bool none = next.error == kNoFollowingEpisodeError;
                 completions_.push(NextEpisodeCompletion{
                     .currentItemId = currentItemId,
                     .ok = false,
                     .item = {},
                     .error = std::move(next.error),
+                    .noFollowingEpisode = none,
                     .completedAt = std::chrono::steady_clock::now(),
                 });
                 return;

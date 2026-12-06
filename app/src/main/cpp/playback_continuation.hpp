@@ -51,6 +51,7 @@ public:
         nextItem_.reset();
         nextEpisodeRequested_ = false;
         nextEpisodeRetryAfter_ = {};
+        noFollowingEpisode_ = false;
         adjacentEpisodeLookup_ = false;
         autoplayChainCount_ = 0;
         stillWatchingPrompt_ = false;
@@ -68,7 +69,7 @@ public:
     [[nodiscard]] bool nextEpisodeRequested() const { return nextEpisodeRequested_; }
 
     bool beginNextEpisodeRequest(TimePoint now = Clock::now()) {
-        if (nextEpisodeRequested_ || (nextEpisodeRetryAfter_ != TimePoint{} && now < nextEpisodeRetryAfter_)) {
+        if (noFollowingEpisode_ || nextEpisodeRequested_ || (nextEpisodeRetryAfter_ != TimePoint{} && now < nextEpisodeRetryAfter_)) {
             return false;
         }
         nextEpisodeRequested_ = true;
@@ -91,7 +92,17 @@ public:
         nextEpisodeRetryAfter_ = now + kNextEpisodeRetryDelay;
     }
 
+    // The server confirmed the series has nothing after the current episode.
+    [[nodiscard]] bool noFollowingEpisode() const { return noFollowingEpisode_; }
+
+    void markNoFollowingEpisode() {
+        nextEpisodeRequested_ = false;
+        nextEpisodeRetryAfter_ = {};
+        noFollowingEpisode_ = true;
+    }
+
     void clearNextEpisode() {
+        noFollowingEpisode_ = false;
         nextEpisodeRequested_ = false;
         nextEpisodeRetryAfter_ = {};
         nextItem_.reset();
@@ -120,6 +131,7 @@ public:
 private:
     std::optional<JellyfinItem> nextItem_;
     bool nextEpisodeRequested_ = false;
+    bool noFollowingEpisode_ = false;
     TimePoint nextEpisodeRetryAfter_{};
     bool adjacentEpisodeLookup_ = false;
     int autoplayChainCount_ = 0;

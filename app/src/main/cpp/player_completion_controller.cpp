@@ -61,7 +61,8 @@ PlayerCompletionEffects PlayerCompletionController::apply(NextEpisodeCompletion&
 
     PlayerCompletionEffects effects;
     if (!completion.ok) {
-        if (coordinator.failNextEpisodeRequest(completion.currentItemId, completion.completedAt)) {
+        if (coordinator.failNextEpisodeRequest(completion.currentItemId, completion.completedAt,
+                                           completion.noFollowingEpisode)) {
             PlayerCompletionDiagnostic diagnostic;
             diagnostic.kind = PlayerCompletionDiagnosticKind::NextEpisodeUnavailable;
             diagnostic.itemId = completion.currentItemId;

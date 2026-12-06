@@ -542,6 +542,7 @@ public:
                                               player_.status() == PlayerStatus::Preparing;
         screenState_.setSubtitleOffsetAvailable(coordinator_.tracks().selectedSubtitleServerIndex() >= 0 &&
                                                 !coordinator_.tracks().subtitleBusy());
+        screenState_.setNextEpisodeAvailable(!coordinator_.continuation().noFollowingEpisode());
         const PlayerScreenCommand command = screenState_.handleInput(input, now, preparingInitialPlayback);
         switch (command.type) {
         case PlayerScreenCommandType::None:

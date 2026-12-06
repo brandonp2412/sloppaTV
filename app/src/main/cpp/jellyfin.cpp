@@ -898,7 +898,7 @@ ApiValueResult<JellyfinItem> JellyfinClient::getFollowingEpisodeForSeries(const 
     const auto current = std::find_if(items.value.begin(), items.value.end(),
                                       [&](const JellyfinItem& item) { return item.id == currentItemId; });
     if (current == items.value.end() || std::next(current) == items.value.end()) {
-        result.error = "No following episode was returned for this series";
+        result.error = kNoFollowingEpisodeError;
         return result;
     }
     result.value = std::move(*std::next(current));

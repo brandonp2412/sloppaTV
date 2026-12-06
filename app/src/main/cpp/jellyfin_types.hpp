@@ -67,6 +67,8 @@ struct JellyfinTrickplayInfo {
     }
 };
 
+inline constexpr const char* kNoFollowingEpisodeError = "No following episode was returned for this series";
+
 struct JellyfinItem {
     std::string id;
     std::string name;

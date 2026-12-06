@@ -84,6 +84,7 @@ public:
     void resetSession() {
         controlsActive_ = false;
         controlSelection_ = PlayerControl::PlayPause;
+        nextEpisodeAvailable_ = true;
         controlsUntil_ = {};
         picker_ = PlayerTrackPicker::None;
         pickerOptions_.clear();
@@ -164,6 +165,13 @@ public:
         if (controlSelection_ == PlayerControl::SubtitleOffset) controlSelection_ = PlayerControl::SubtitleTrack;
     }
 
+    void setNextEpisodeAvailable(bool available) {
+        nextEpisodeAvailable_ = available;
+        if (!available && controlSelection_ == PlayerControl::NextEpisode) controlSelection_ = PlayerControl::PlayPause;
+    }
+
+    [[nodiscard]] bool nextEpisodeAvailable() const { return nextEpisodeAvailable_; }
+
     [[nodiscard]] bool controlSelected(std::size_t index) const {
         return index == static_cast<std::size_t>(controlSelection_);
     }
@@ -218,7 +226,11 @@ public:
         const int selection = std::clamp(
             static_cast<int>(controlSelection_) + delta, 0,
             static_cast<int>(subtitleOffsetAvailable_ ? PlayerControl::SubtitleOffset : PlayerControl::SubtitleTrack));
-        controlSelection_ = static_cast<PlayerControl>(selection);
+        auto next = static_cast<PlayerControl>(selection);
+        if (next == PlayerControl::NextEpisode && !nextEpisodeAvailable_) {
+            next = delta > 0 ? PlayerControl::AudioTrack : PlayerControl::PlayPause;
+        }
+        controlSelection_ = next;
     }
 
     [[nodiscard]] bool overlayVisible(TimePoint now) const { return now < overlayUntil_; }
@@ -550,6 +562,7 @@ private:
     bool subtitleOffsetAvailable_ = false;
     bool subtitleOffsetOverlayVisible_ = false;
     PlayerControl controlSelection_ = PlayerControl::PlayPause;
+    bool nextEpisodeAvailable_ = true;
     TimePoint controlsUntil_{};
     TimePoint overlayUntil_{};
     bool preparationOverlayEnabled_ = true;

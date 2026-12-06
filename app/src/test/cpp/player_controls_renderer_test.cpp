@@ -63,6 +63,18 @@ struct Harness {
 } // namespace
 
 int main() {
+    Harness noNext;
+    noNext.render(PlayerControlsRenderState{
+        .paused = true,
+        .selection = PlayerControl::AudioTrack,
+        .audioTrackLabel = "English",
+        .subtitleTrackLabel = "Off",
+        .nextEpisodeAvailable = false,
+    });
+    assert((noNext.renderer.icons == std::vector{ui_icons::Glyph::Previous, ui_icons::Glyph::Play,
+                                                 ui_icons::Glyph::Audio, ui_icons::Glyph::Subtitles}));
+    assert((noNext.focusedButtons == std::vector<std::size_t>{2}));
+
     Harness paused;
     paused.render(PlayerControlsRenderState{
         .paused = true,
