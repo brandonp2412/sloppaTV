@@ -450,14 +450,10 @@ class WaydroidToolingTest(unittest.TestCase):
         self.assertIn('release_aab="$(realpath "$release_aab")"', workflow)
         self.assertIn("bundle exec fastlane android production_artifact", workflow)
         self.assertNotIn("generate_release_notes: true", workflow)
-        self.assertEqual(workflow.count("RELEASE_NOTES: ${{ inputs.release_notes }}"), 3)
-        self.assertIn('python3 scripts/release_notes.py "$RUNNER_TEMP/authored-release-notes.txt"\n', workflow)
-        self.assertIn(
-            'python3 scripts/release_notes.py "$RUNNER_TEMP/authored-release-notes.txt" "$release_notes"', workflow
-        )
-        self.assertIn(
-            'python3 scripts/release_notes.py "$RUNNER_TEMP/authored-release-notes.txt" release-notes.txt', workflow
-        )
+        self.assertNotIn("inputs.release_notes", workflow)
+        self.assertIn('"release-notes/$version.txt"\n', workflow)
+        self.assertIn('"release-notes/$version_name.txt" release-notes.txt', workflow)
+        self.assertIn('"release-notes/$(scripts/next_version.sh).txt" "$release_notes"', workflow)
         self.assertIn("body_path: release-notes.txt", workflow)
         self.assertNotIn("Automated Android release from main with per-architecture APKs.", workflow)
         fastfile = (ROOT / "fastlane" / "Fastfile").read_text(encoding="utf-8")
