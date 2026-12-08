@@ -69,7 +69,8 @@ public:
     [[nodiscard]] bool nextEpisodeRequested() const { return nextEpisodeRequested_; }
 
     bool beginNextEpisodeRequest(TimePoint now = Clock::now()) {
-        if (noFollowingEpisode_ || nextEpisodeRequested_ || (nextEpisodeRetryAfter_ != TimePoint{} && now < nextEpisodeRetryAfter_)) {
+        if (noFollowingEpisode_ || nextEpisodeRequested_ ||
+            (nextEpisodeRetryAfter_ != TimePoint{} && now < nextEpisodeRetryAfter_)) {
             return false;
         }
         nextEpisodeRequested_ = true;
