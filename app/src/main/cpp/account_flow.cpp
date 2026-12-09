@@ -26,6 +26,15 @@ AccountProfileCommand AccountFlow::handleProfiles(ScreenNavigationKey key, const
         command.session->deviceId = deviceId_;
         return command;
     }
+    case AccountNavigationActionType::EditServer: {
+        const JellyfinSession* saved = sessions_.at(static_cast<std::size_t>(navigation.index));
+        if (!saved) return command;
+        command.action = AccountProfileAction::EditServer;
+        command.session = *saved;
+        command.session->deviceId = deviceId_;
+        serverEdit_ = command.session;
+        return command;
+    }
     case AccountNavigationActionType::ForgetSession: {
         const JellyfinSession* saved = sessions_.at(static_cast<std::size_t>(navigation.index));
         if (!saved) return command;
@@ -143,6 +152,10 @@ bool AccountFlow::persist(const std::string& dataPath, const JellyfinSession& se
 void AccountFlow::importStored(const std::vector<StoredSession>& stored, const std::string& deviceId) {
     deviceId_ = deviceId;
     sessions_.importStored(stored, deviceId_);
+}
+
+bool AccountFlow::moveServer(const JellyfinSession& previous, const std::string& server) {
+    return sessions_.moveServer(previous, server);
 }
 
 void AccountFlow::remember(const JellyfinSession& session) {

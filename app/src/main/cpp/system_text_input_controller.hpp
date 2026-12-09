@@ -7,6 +7,7 @@
 #include "system_text_input.hpp"
 
 #include <chrono>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -16,6 +17,7 @@ inline constexpr int kTextInputLoginServer = 10;
 inline constexpr int kTextInputLoginPassword = 12;
 inline constexpr int kTextInputSeerrServer = 20;
 inline constexpr int kTextInputSeerrApiKey = 21;
+inline constexpr int kTextInputProfileServer = 30;
 
 enum class SystemTextInputNotice {
     None,
@@ -34,6 +36,8 @@ struct SystemTextInputEffects {
     bool refreshSeerr = false;
     SystemTextInputNotice notice = SystemTextInputNotice::None;
     std::chrono::milliseconds renderBurst{};
+    // A new address for a saved login, to be verified before it is stored.
+    std::optional<std::string> profileServer{};
 };
 
 class SystemTextInputController {

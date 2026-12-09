@@ -1,4 +1,5 @@
 #include "jellyfin.hpp"
+#include "server_move_policy.hpp"
 #include "audio_policy.hpp"
 #include "home_resume_merge.hpp"
 #include "home_screen.hpp"
@@ -407,6 +408,39 @@ ApiValueResult<std::vector<JellyfinItem>> JellyfinClient::parseItemList(const Ht
     } catch (const std::exception& e) {
         result.error = std::string("Unable to parse Jellyfin items: ") + e.what();
     }
+    return result;
+}
+
+ApiValueResult<std::string> JellyfinClient::findMovedServer(const JellyfinSession& session,
+                                                            const std::string& address) const {
+    ApiValueResult<std::string> result;
+    const auto serverId = [&](const std::string& base) {
+        const auto response = http_.request("GET", base + "/System/Info/Public", headers(nullptr, session.deviceId));
+        if (!response.ok()) return std::string{};
+        const auto data = json::parse(response.body, nullptr, false);
+        if (!data.is_object() || !data.contains("Id") || !data["Id"].is_string()) return std::string{};
+        return data["Id"].get<std::string>();
+    };
+
+    const std::string next = discoverServerBase(address, session.deviceId);
+    const std::string nextId = next.empty() ? std::string{} : serverId(next);
+    const std::string previousId = serverId(session.server);
+    result.error = serverMoveRejection(session.server, previousId, next, nextId);
+    if (!result.error.empty()) return result;
+
+    const auto me = http_.request("GET", next + "/Users/Me", headers(&session, session.deviceId));
+    if (!me.ok()) {
+        result.error = "THAT SERVER DID NOT ACCEPT THIS LOGIN: " + apiError(me);
+        return result;
+    }
+    const auto user = json::parse(me.body, nullptr, false);
+    if (!user.is_object() || !user.contains("Id") || !user["Id"].is_string() ||
+        !sameUserId(user["Id"].get<std::string>(), session.userId)) {
+        result.error = "THAT LOGIN BELONGS TO A DIFFERENT USER THERE";
+        return result;
+    }
+    result.value = next;
+    result.ok = true;
     return result;
 }
 

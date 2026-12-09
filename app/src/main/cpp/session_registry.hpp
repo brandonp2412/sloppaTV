@@ -72,6 +72,18 @@ public:
         if (sessions_.size() > kMaxSavedSessions) sessions_.resize(kMaxSavedSessions);
     }
 
+    // Re-points a saved login in place. A login already saved at the new address is merged into it.
+    bool moveServer(const JellyfinSession& previous, const std::string& server) {
+        const auto matches = [&](const JellyfinSession& saved) { return sameIdentity(saved, previous); };
+        if (server.empty() || std::none_of(sessions_.begin(), sessions_.end(), matches)) return false;
+        if (server == previous.server) return true;
+        std::erase_if(sessions_, [&](const JellyfinSession& saved) {
+            return saved.server == server && saved.userId == previous.userId;
+        });
+        std::find_if(sessions_.begin(), sessions_.end(), matches)->server = server;
+        return true;
+    }
+
     bool removeIdentity(const JellyfinSession& session) {
         const auto previousSize = sessions_.size();
         std::erase_if(sessions_, [&](const JellyfinSession& saved) { return sameIdentity(saved, session); });

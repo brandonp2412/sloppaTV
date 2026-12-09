@@ -99,6 +99,10 @@ public:
         if (effects.submitSearch) host.merge(search());
         if (effects.invalidateSeerrStorage) seerrApp_.invalidateStorage();
         if (effects.saveSession) host.persistSession = true;
+        if (effects.profileServer) {
+            if (auto session = accountFlow_.takeServerEdit())
+                accountScreens_.moveServer(std::move(*session), std::move(*effects.profileServer));
+        }
 
         if (auto notice = systemNotice(effects.notice)) host.notices.push_back(std::move(*notice));
         if (effects.refreshSeerr) {
@@ -283,7 +287,8 @@ public:
         case Screen::Login:
             return applyAccount(accountScreens_.handleLogin(key));
         case Screen::Profiles:
-            accountSession_.handleProfiles(key);
+            if (const auto session = accountSession_.handleProfiles(key))
+                textInput_.show(session->server, "New address for this server", kTextInputProfileServer);
             return {};
         case Screen::Home:
             return handleHome(key);

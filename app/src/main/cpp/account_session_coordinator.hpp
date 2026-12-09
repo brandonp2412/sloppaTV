@@ -122,10 +122,31 @@ public:
         save();
     }
 
-    void handleProfiles(ScreenNavigationKey key) {
+    // Returns the login whose address the host should now ask for, if that was chosen.
+    [[nodiscard]] std::optional<JellyfinSession> handleProfiles(ScreenNavigationKey key) {
         AccountProfileCommand command = accountFlow_.handleProfiles(key, session_);
+        if (command.action == AccountProfileAction::EditServer) return std::move(command.session);
+        applyProfileCommand(command);
+        return std::nullopt;
+    }
+
+    void applyServerMove(const JellyfinSession& previous, const std::string& server) {
+        const bool current = SessionRegistry::sameIdentity(session_, previous);
+        if (!accountFlow_.moveServer(previous, server)) return;
+        artwork_.eraseProfile(previous, renderer_);
+        if (!current) {
+            save();
+            return;
+        }
+        JellyfinSession moved = session_;
+        moved.server = server;
+        useSession(std::move(moved));
+    }
+
+    void applyProfileCommand(AccountProfileCommand& command) {
         switch (command.action) {
         case AccountProfileAction::None:
+        case AccountProfileAction::EditServer:
             return;
         case AccountProfileAction::Back:
             screen_ = navigation_.popOr(Screen::Login);
@@ -134,16 +155,7 @@ public:
             startAddAccount();
             return;
         case AccountProfileAction::SwitchSession:
-            if (!command.session) return;
-            clearCurrentSessionUi();
-            session_ = std::move(*command.session);
-            accountFlow_.activateSession(session_);
-            navigation_.reset(Screen::Home);
-            screen_ = Screen::Home;
-            homeScreens_.focusInitialForSession();
-            save();
-            loadHome();
-            if (!settings_.seerrServer.empty()) (void)seerrApp_.connect(false);
+            if (command.session) useSession(std::move(*command.session));
             return;
         case AccountProfileAction::ForgetSession:
             if (!command.removedSession) return;
@@ -171,6 +183,18 @@ public:
     }
 
 private:
+    void useSession(JellyfinSession session) {
+        clearCurrentSessionUi();
+        session_ = std::move(session);
+        accountFlow_.activateSession(session_);
+        navigation_.reset(Screen::Home);
+        screen_ = Screen::Home;
+        homeScreens_.focusInitialForSession();
+        save();
+        loadHome();
+        if (!settings_.seerrServer.empty()) (void)seerrApp_.connect(false);
+    }
+
     void loadHome() {
         serverInfoScreens_.requestNotice();
         homeScreens_.load();

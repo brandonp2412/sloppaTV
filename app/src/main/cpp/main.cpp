@@ -252,8 +252,8 @@ using AsyncCompletion = std::variant<
     SeerrStorageRefreshCompletion, SeerrPendingRefreshCompletion, SeerrSearchCompletion, SeerrConnectCompletion,
     JellyfinSearchCompletion, ItemMenuDetailCompletion, PersonItemsCompletion, DiagnosticsCompletion, SeasonsCompletion,
     EpisodesCompletion, BrowsePageCompletion, ServerInfoNoticeCompletion, FavoriteCompletion, PlayedCompletion,
-    MetadataRefreshCompletion, DeleteItemCompletion, DiscoveryCompletion, LoginCompletion, DetailsItemCompletion,
-    DetailsSimilarCompletion, SimilarPrefetchCompletion, EpisodeSeriesContextRequestCompletion,
+    MetadataRefreshCompletion, DeleteItemCompletion, DiscoveryCompletion, LoginCompletion, ServerMoveCompletion,
+    DetailsItemCompletion, DetailsSimilarCompletion, SimilarPrefetchCompletion, EpisodeSeriesContextRequestCompletion,
     EpisodeSeriesContextCompletion, QuickConnectStartedCompletion, QuickConnectFailedCompletion,
     QuickConnectAuthenticatedCompletion, QuickConnectTimedOutCompletion, HomeCoreCompletion, HomeSecondaryCompletion,
     ExternalPlaybackCompletion, SubtitleLoadCompletion, TrickplayTileCompletion, ArtworkLoadCompletion,
@@ -1578,6 +1578,16 @@ private:
     void applyAsyncCompletion(ServerInfoNoticeCompletion& completion) {
         if (auto notice = serverInfoScreens_.complete(completion))
             showNotice(std::move(notice->message), notice->duration, notice->persistent);
+    }
+
+    void applyAsyncCompletion(ServerMoveCompletion& completion) {
+        if (!requestEpochs_.auth.active(completion.generation)) return;
+        if (!completion.result.ok) {
+            showNotice(std::move(completion.result.error));
+            return;
+        }
+        accountSession_.applyServerMove(completion.previous, completion.result.value);
+        showNotice("SERVER ADDRESS UPDATED");
     }
 
     template <typename Completion>

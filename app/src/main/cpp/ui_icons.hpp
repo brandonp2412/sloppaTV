@@ -79,6 +79,7 @@ inline std::optional<Glyph> forLabel(std::string_view label) {
         {"Delete permanently", Glyph::Trash},
         {"Forget", Glyph::Trash},
         {"Use", Glyph::Login},
+        {"Address", Glyph::Server},
         {"Log in", Glyph::Login},
         {"Quick Connect", Glyph::Login},
         {"Discover", Glyph::Search},

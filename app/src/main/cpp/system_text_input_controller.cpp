@@ -96,6 +96,8 @@ SystemTextInputEffects SystemTextInputController::apply(const SystemTextInputEve
             effects.saveSession = true;
             effects.refreshSeerr = true;
 
+        } else if (event.mode == kTextInputProfileServer) {
+            effects.profileServer = event.value;
         } else if (isLoginMode(event.mode)) {
             account.finishTextField(loginField(event.mode), event.value);
         }

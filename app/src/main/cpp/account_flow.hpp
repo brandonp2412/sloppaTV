@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 enum class AccountProfileAction {
@@ -16,6 +17,7 @@ enum class AccountProfileAction {
     Back,
     AddAccount,
     SwitchSession,
+    EditServer,
     ForgetSession,
 };
 
@@ -79,8 +81,12 @@ public:
 
     [[nodiscard]] const std::string& deviceId() const { return deviceId_; }
 
+    // The saved login whose address is being typed, from choosing "Address" until the text is entered.
+    [[nodiscard]] std::optional<JellyfinSession> takeServerEdit() { return std::exchange(serverEdit_, std::nullopt); }
+
     void importStored(const std::vector<StoredSession>& stored, const std::string& deviceId);
     void remember(const JellyfinSession& session);
+    [[nodiscard]] bool moveServer(const JellyfinSession& previous, const std::string& server);
     [[nodiscard]] bool removeIdentity(const JellyfinSession& session);
     [[nodiscard]] std::vector<StoredSession> exportStored() const;
 
@@ -88,4 +94,5 @@ private:
     AccountScreenState state_;
     SessionRegistry sessions_;
     std::string deviceId_;
+    std::optional<JellyfinSession> serverEdit_;
 };

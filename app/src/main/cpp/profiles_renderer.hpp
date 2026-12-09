@@ -61,14 +61,18 @@ void renderProfilesScreen(RendererLike& renderer, int savedCount, int profileSel
         }
 
         const std::string profileName = saved.username.empty() ? "User" : saved.username;
-        drawLeftAligned(395.0f, y + 6.0f, 650.0f, 54.0f, 2.35f, profileName, style.text);
-        drawLeftAligned(395.0f, y + 64.0f, 650.0f, 34.0f, 1.35f, saved.server, style.muted);
+        drawLeftAligned(395.0f, y + 6.0f, 560.0f, 54.0f, 2.35f, profileName, style.text);
+        drawLeftAligned(395.0f, y + 64.0f, 560.0f, 34.0f, 1.35f, saved.server, style.muted);
 
         const bool useFocused = focused && profileAction == 0;
-        const bool forgetFocused = focused && profileAction == 1;
-        const auto useBounds = drawButtonSurface(1110.0f, y + 18.0f, 210.0f, 72.0f, useFocused, true, false);
+        const bool addressFocused = focused && profileAction == 1;
+        const bool forgetFocused = focused && profileAction == 2;
+        const auto useBounds = drawButtonSurface(980.0f, y + 18.0f, 180.0f, 72.0f, useFocused, true, false);
         drawCentered(useBounds[0], useBounds[1], useBounds[2], useBounds[3], 1.85f, "Use", style.text, 16.0f, 6.0f);
-        const auto forgetBounds = drawButtonSurface(1340.0f, y + 18.0f, 270.0f, 72.0f, forgetFocused, false, true);
+        const auto addressBounds = drawButtonSurface(1180.0f, y + 18.0f, 230.0f, 72.0f, addressFocused, false, false);
+        drawCentered(addressBounds[0], addressBounds[1], addressBounds[2], addressBounds[3], 1.75f, "Address",
+                     addressFocused ? style.text : style.muted, 16.0f, 6.0f);
+        const auto forgetBounds = drawButtonSurface(1430.0f, y + 18.0f, 220.0f, 72.0f, forgetFocused, false, true);
         drawCentered(forgetBounds[0], forgetBounds[1], forgetBounds[2], forgetBounds[3], 1.75f, "Forget",
                      forgetFocused ? style.text : style.muted, 16.0f, 6.0f);
     }

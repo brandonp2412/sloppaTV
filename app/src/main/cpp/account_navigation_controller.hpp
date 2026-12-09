@@ -17,6 +17,7 @@ enum class AccountNavigationActionType {
     ProfilesBack,
     AddAccount,
     SwitchSession,
+    EditServer,
     ForgetSession,
 };
 

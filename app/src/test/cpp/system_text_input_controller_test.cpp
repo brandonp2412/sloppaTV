@@ -102,6 +102,17 @@ int main() {
     assert(!effects.saveSession);
 
     account.setLoginFocus(AccountScreenState::kServerField);
+    controller.begin(kTextInputProfileServer, "https://old.example");
+    const auto moved = controller.apply(
+        systemTextInputEvent(SystemTextInputPhase::Done, kTextInputProfileServer, "https://new.example"), search,
+        settingsScreen, settings, account);
+    assert(moved.profileServer == "https://new.example");
+    controller.begin(kTextInputProfileServer, "https://old.example");
+    const auto abandoned = controller.apply(
+        systemTextInputEvent(SystemTextInputPhase::Cancelled, kTextInputProfileServer, "https://new.example"), search,
+        settingsScreen, settings, account);
+    assert(!abandoned.profileServer);
+
     controller.begin(kTextInputLoginServer, "");
     effects = controller.apply(
         systemTextInputEvent(SystemTextInputPhase::Changed, kTextInputLoginServer, "https://jellyfin.example"), search,

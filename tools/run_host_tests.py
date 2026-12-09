@@ -101,6 +101,7 @@ CPP_TESTS = [
     "player_tracks_test.cpp",
     "player_video_renderer_test.cpp",
     "profiles_renderer_test.cpp",
+    "server_move_policy_test.cpp",
     "queue_overlay_renderer_test.cpp",
     "queue_overlay_screen_test.cpp",
     "quick_connect_executor_test.cpp",

@@ -77,7 +77,7 @@ int main() {
     std::vector<std::string> artworkUsers;
 
     renderProfilesScreen(
-        renderer, static_cast<int>(sessions.size()), 5, 1, style,
+        renderer, static_cast<int>(sessions.size()), 5, 2, style,
         [&](std::string_view title) { headers.emplace_back(title); },
         [&](float x, float y, float, float, float, std::string_view value, int color) {
             leftText.push_back({std::string(value), x, y, color});
@@ -133,11 +133,13 @@ int main() {
     assert(sawFallbackInitial);
     assert(sawFallbackName);
 
-    assert(buttons.size() == 10);
-    assert(!buttons[8].focused);
-    assert(buttons[8].primary);
-    assert(buttons[9].focused);
-    assert(buttons[9].destructive);
+    assert(buttons.size() == 15);
+    assert(!buttons[12].focused);
+    assert(buttons[12].primary);
+    assert(!buttons[13].focused);
+    assert(!buttons[13].primary && !buttons[13].destructive);
+    assert(buttons[14].focused);
+    assert(buttons[14].destructive);
 
     assert(centeredText.back().text == "Up / Down chooses account   |   Left / Right chooses action");
     assert(centeredText.back().y == 950.0f);
@@ -170,9 +172,9 @@ int main() {
     assert(addRenderer.text.size() == 1);
     assert(addRenderer.text[0].text == "Add another account");
     assert(addRenderer.text[0].y == 797.0f);
-    assert(addCentered.size() == 9);
+    assert(addCentered.size() == 13);
     assert(addRenderer.icons == std::vector{ui_icons::Glyph::Add});
-    assert(addCentered[8] == "Up / Down chooses account   |   Left / Right chooses action");
+    assert(addCentered[12] == "Up / Down chooses account   |   Left / Right chooses action");
 
     return 0;
 }

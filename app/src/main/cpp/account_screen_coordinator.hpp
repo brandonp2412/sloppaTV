@@ -84,10 +84,16 @@ public:
         case AccountNavigationActionType::ProfilesBack:
         case AccountNavigationActionType::AddAccount:
         case AccountNavigationActionType::SwitchSession:
+        case AccountNavigationActionType::EditServer:
         case AccountNavigationActionType::ForgetSession:
             return {};
         }
         return {};
+    }
+
+    void moveServer(JellyfinSession session, std::string address) {
+        if (accountAsync_.moveServer(std::move(session), std::move(address), authEpoch_.begin())) return;
+        authEpoch_.invalidate();
     }
 
 private:

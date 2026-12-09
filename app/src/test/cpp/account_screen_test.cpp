@@ -125,12 +125,15 @@ int main() {
     assert(profileCommand.type == ProfilesScreenCommandType::None);
     profileCommand = state.handleProfilesInput(ProfilesScreenInput::Down, 3);
     assert(state.profileSelection() == 2);
-    profileCommand = state.handleProfilesInput(ProfilesScreenInput::Horizontal, 3);
-    assert(state.profileAction() == 1);
+    profileCommand = state.handleProfilesInput(ProfilesScreenInput::Right, 3);
+    assert(state.profileAction() == AccountScreenState::kAddressProfileAction);
+    profileCommand = state.handleProfilesInput(ProfilesScreenInput::Activate, 3);
+    assert(profileCommand.type == ProfilesScreenCommandType::EditServer);
+    profileCommand = state.handleProfilesInput(ProfilesScreenInput::Right, 3);
     profileCommand = state.handleProfilesInput(ProfilesScreenInput::Activate, 3);
     assert(profileCommand.type == ProfilesScreenCommandType::ForgetSession);
     assert(profileCommand.sessionIndex == 2);
-    profileCommand = state.handleProfilesInput(ProfilesScreenInput::Horizontal, 3);
+    profileCommand = state.handleProfilesInput(ProfilesScreenInput::Right, 3);
     profileCommand = state.handleProfilesInput(ProfilesScreenInput::Activate, 3);
     assert(profileCommand.type == ProfilesScreenCommandType::SwitchSession);
     assert(profileCommand.sessionIndex == 2);
@@ -139,7 +142,7 @@ int main() {
     assert(state.profileAction() == 0);
     profileCommand = state.handleProfilesInput(ProfilesScreenInput::Activate, 3);
     assert(profileCommand.type == ProfilesScreenCommandType::AddAccount);
-    profileCommand = state.handleProfilesInput(ProfilesScreenInput::Horizontal, 3);
+    profileCommand = state.handleProfilesInput(ProfilesScreenInput::Left, 3);
     assert(state.profileAction() == 0);
     profileCommand = state.handleProfilesInput(ProfilesScreenInput::Up, 3);
     assert(state.profileSelection() == 2);

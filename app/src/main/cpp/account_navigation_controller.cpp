@@ -33,8 +33,9 @@ ProfilesScreenInput profilesInput(ScreenNavigationKey key) {
     case ScreenNavigationKey::Down:
         return ProfilesScreenInput::Down;
     case ScreenNavigationKey::Left:
+        return ProfilesScreenInput::Left;
     case ScreenNavigationKey::Right:
-        return ProfilesScreenInput::Horizontal;
+        return ProfilesScreenInput::Right;
     case ScreenNavigationKey::Activate:
     case ScreenNavigationKey::Submit:
         return ProfilesScreenInput::Activate;
@@ -103,6 +104,10 @@ AccountNavigationAction AccountNavigationController::handleProfiles(AccountScree
         break;
     case ProfilesScreenCommandType::SwitchSession:
         result.type = AccountNavigationActionType::SwitchSession;
+        result.index = command.sessionIndex;
+        break;
+    case ProfilesScreenCommandType::EditServer:
+        result.type = AccountNavigationActionType::EditServer;
         result.index = command.sessionIndex;
         break;
     case ProfilesScreenCommandType::ForgetSession:

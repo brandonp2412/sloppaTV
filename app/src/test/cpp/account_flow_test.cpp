@@ -54,8 +54,23 @@ int main() {
     assert(profile.session->userId == "user-1");
     assert(profile.session->deviceId == "device");
 
+    assert(!flow.takeServerEdit());
     profile = flow.handleProfiles(ScreenNavigationKey::Right, current);
     assert(profile.action == AccountProfileAction::None);
+    profile = flow.handleProfiles(ScreenNavigationKey::Activate, current);
+    assert(profile.action == AccountProfileAction::EditServer);
+    const auto edit = flow.takeServerEdit();
+    assert(edit && edit->userId == "user-1" && edit->deviceId == "device");
+    assert(!flow.takeServerEdit());
+
+    assert(!flow.moveServer(activeSession("https://absent.example", "user-1"), "https://new.example"));
+    assert(flow.moveServer(*edit, "https://new.example"));
+    assert(flow.savedSessionCount() == 2);
+    assert(flow.savedSession(0)->server == "https://new.example");
+    assert(flow.savedSession(0)->token == edit->token);
+    assert(flow.moveServer(*flow.savedSession(0), "https://one.example"));
+
+    profile = flow.handleProfiles(ScreenNavigationKey::Right, current);
     profile = flow.handleProfiles(ScreenNavigationKey::Activate, current);
     assert(profile.action == AccountProfileAction::ForgetSession);
     assert(profile.removedSession);

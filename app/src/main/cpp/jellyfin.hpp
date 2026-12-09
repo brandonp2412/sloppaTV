@@ -37,6 +37,8 @@ public:
     ApiValueResult<bool> authorizeQuickConnectCode(const JellyfinSession& session, const std::string& code) const;
 
     ApiValueResult<JellyfinServerInfo> getServerInfo(const JellyfinSession& session) const;
+    // Checks that `address` is the saved login's server and returns its base URL.
+    ApiValueResult<std::string> findMovedServer(const JellyfinSession& session, const std::string& address) const;
     ApiValueResult<JellyfinHomeData> loadHomeCore(const JellyfinSession& session) const;
     ApiValueResult<JellyfinHomeData> loadHomeSecondary(const JellyfinSession& session,
                                                        const std::vector<JellyfinItem>& views) const;

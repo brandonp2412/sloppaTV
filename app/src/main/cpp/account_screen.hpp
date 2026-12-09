@@ -66,7 +66,8 @@ enum class ProfilesScreenInput {
     Back,
     Up,
     Down,
-    Horizontal,
+    Left,
+    Right,
     Activate,
 };
 
@@ -75,6 +76,7 @@ enum class ProfilesScreenCommandType {
     Back,
     AddAccount,
     SwitchSession,
+    EditServer,
     ForgetSession,
 };
 
@@ -92,6 +94,10 @@ public:
     static constexpr int kQuickConnectAction = 4;
     static constexpr int kDiscoverAction = 5;
     static constexpr int kSavedUsersAction = 6;
+
+    static constexpr int kUseProfileAction = 0;
+    static constexpr int kAddressProfileAction = 1;
+    static constexpr int kForgetProfileAction = 2;
 
     [[nodiscard]] const std::array<std::string, 3>& fields() const { return fields_; }
 
@@ -294,19 +300,18 @@ public:
             moveProfile(1, savedCount);
             return {};
         }
-        if (input == ProfilesScreenInput::Horizontal) {
-            toggleProfileAction(savedCount);
+        if (input == ProfilesScreenInput::Left || input == ProfilesScreenInput::Right) {
+            moveProfileAction(input == ProfilesScreenInput::Left ? -1 : 1, savedCount);
             return {};
         }
         if (input != ProfilesScreenInput::Activate) return {};
 
         if (profileSelection_ == savedCount) return {.type = ProfilesScreenCommandType::AddAccount};
         if (profileSelection_ < 0 || profileSelection_ >= savedCount) return {};
-        return {
-            .type = profileAction_ == 0 ? ProfilesScreenCommandType::SwitchSession
-                                        : ProfilesScreenCommandType::ForgetSession,
-            .sessionIndex = profileSelection_,
-        };
+        ProfilesScreenCommandType type = ProfilesScreenCommandType::SwitchSession;
+        if (profileAction_ == kAddressProfileAction) type = ProfilesScreenCommandType::EditServer;
+        if (profileAction_ == kForgetProfileAction) type = ProfilesScreenCommandType::ForgetSession;
+        return {.type = type, .sessionIndex = profileSelection_};
     }
 
     void moveProfile(int direction, int savedCount) {
@@ -317,8 +322,9 @@ public:
         profileAction_ = 0;
     }
 
-    void toggleProfileAction(int savedCount) {
-        if (profileSelection_ < savedCount) profileAction_ = profileAction_ == 0 ? 1 : 0;
+    void moveProfileAction(int direction, int savedCount) {
+        constexpr int actions = kForgetProfileAction + 1;
+        if (profileSelection_ < savedCount) profileAction_ = (profileAction_ + direction + actions) % actions;
     }
 
     [[nodiscard]] int profileSelection() const { return profileSelection_; }
