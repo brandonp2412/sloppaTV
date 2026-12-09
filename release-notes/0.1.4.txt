@@ -1,0 +1,2 @@
+- You can now change the server address of a saved profile from the profiles screen.
+- Your login only moves to the new address if it is the same Jellyfin server and the same user, and an HTTPS server cannot be switched to plain HTTP.
