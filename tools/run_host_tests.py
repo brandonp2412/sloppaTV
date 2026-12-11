@@ -72,6 +72,7 @@ CPP_TESTS = [
     "remux_episode_prewarm_test.cpp",
     "remux_startup_retry_test.cpp",
     "player_buffer_indicator_test.cpp",
+    "player_loading_renderer_test.cpp",
     "home_episode_prewarm_test.cpp",
     "search_result_prewarm_test.cpp",
     "playback_coordinator_test.cpp",

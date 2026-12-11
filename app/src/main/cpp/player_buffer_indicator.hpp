@@ -10,6 +10,14 @@
 
 enum class PlayerBufferPhase { Resolving, Connecting, Buffering, Stalled, Playing, Paused };
 
+// What the full-screen loading view shows before the first frame plays.
+// The font is ASCII-only, so keep these strings free of typographic glyphs.
+struct PlayerLoadingStatus {
+    std::string stage;
+    std::string detail;
+    std::optional<float> progress;
+};
+
 // Shows only verifiable libmpv buffered time. The server's downloaded torrent
 // pieces are not necessarily contiguous playable media, so never label those
 // bytes as available seconds ahead.
@@ -57,6 +65,7 @@ public:
             lastPositionMs_ = positionMs;
             return;
         }
+        if ((resolving || preparing) && loadStarted_ == TimePoint{}) loadStarted_ = now;
         if (resolving) {
             if (phase_ != PlayerBufferPhase::Resolving || phaseStarted_ == TimePoint{}) {
                 phaseStarted_ = now;
@@ -112,6 +121,10 @@ public:
 
     [[nodiscard]] PlayerBufferPhase phase() const { return phase_; }
 
+    // True once playback has visibly advanced in this session. Later
+    // re-preparation is a reconnect, not the initial load.
+    [[nodiscard]] bool playbackStarted() const { return playbackAdvanced_; }
+
     [[nodiscard]] int cacheAheadMs() const { return cacheAheadMs_; }
 
     [[nodiscard]] bool interrupted() const {
@@ -137,18 +150,18 @@ public:
             const std::string estimate =
                 readinessEta(now).value_or(historicalEta(now, connectAverageSeconds_, connectSamples_));
             if (phaseStarted_ != TimePoint{} && now - phaseStarted_ >= std::chrono::seconds(12)) {
-                if (remoteProgressFresh) return "Buffering—downloading slowly" + estimate;
+                if (remoteProgressFresh) return "Buffering (slow download)" + estimate;
                 return std::string(remux_ ? "Waiting for Remux stream data" : "Waiting for video data") + estimate;
             }
             return std::string(remux_ ? "Opening Remux stream" : "Opening video stream") + estimate;
         }
         case PlayerBufferPhase::Buffering:
-            if (remoteProgressFresh) return "Buffering—downloading slowly";
+            if (remoteProgressFresh) return "Buffering (slow download)";
             if (phaseStarted_ != TimePoint{} && now - phaseStarted_ >= std::chrono::seconds(12))
                 return remux_ ? "Waiting for Remux stream data" : "Waiting for video data";
             return remux_ ? "Buffering from Remux" : "Buffering video";
         case PlayerBufferPhase::Stalled:
-            if (remoteProgressFresh) return "Buffering—downloading slowly";
+            if (remoteProgressFresh) return "Buffering (slow download)";
             return remux_ ? "Remux stream stalled - waiting for data" : "Stream stalled - waiting for data";
         case PlayerBufferPhase::Playing:
             return {};
@@ -180,38 +193,9 @@ public:
         remoteReceivedAt_ = now;
     }
 
-    [[nodiscard]] std::string startupEta(TimePoint now = Clock::now()) const {
-        return readinessEta(now).value_or(std::string{});
-    }
-
     void setStartupProbe(RemuxStartupProbeStatus probe, TimePoint now = Clock::now()) {
         remoteProbe_ = std::move(probe);
         probeReceivedAt_ = now;
-    }
-
-    [[nodiscard]] std::string startupSearchText(TimePoint now = Clock::now()) const {
-        std::string stage = "Finding playable source";
-        if (probeReceivedAt_ != TimePoint{} && now - probeReceivedAt_ < std::chrono::seconds(8) &&
-            remoteProbe_.active) {
-            if (remoteProbe_.candidateIndex > 0) {
-                stage = "Checking source " + std::to_string(remoteProbe_.candidateIndex);
-                if (remoteProbe_.candidateCount > 0) stage += "/" + std::to_string(remoteProbe_.candidateCount);
-            } else {
-                stage = "Ranking sources";
-            }
-        }
-        const int elapsed =
-            phaseStarted_ == TimePoint{}
-                ? 0
-                : std::max(0, static_cast<int>(
-                                  std::chrono::duration_cast<std::chrono::seconds>(now - phaseStarted_).count()));
-        const int typical =
-            resolveSamples_ >= 3 ? std::clamp(static_cast<int>(std::round(resolveAverageSeconds_)), 20, 180) : 60;
-        if (elapsed < typical - 5) {
-            const int remaining = ((typical - elapsed + 9) / 10) * 10;
-            return stage + " · about " + std::to_string(remaining) + "s typical remaining";
-        }
-        return stage + " · " + std::to_string(elapsed) + "s elapsed (longer than typical)";
     }
 
     [[nodiscard]] std::optional<float> startupProgress(TimePoint now = Clock::now()) const {
@@ -242,14 +226,43 @@ public:
         return std::nullopt;
     }
 
-    // A ready torrent range is not a ready player. Remux may still be selecting
-    // a source, and libmpv may need additional container/index/seek ranges.
-    [[nodiscard]] std::string startupDisplayText(bool resolving, TimePoint now = Clock::now()) const {
+    // One short stage line, an optional supporting line, and real progress
+    // only when Remux reports readable startup bytes.
+    [[nodiscard]] PlayerLoadingStatus loadingStatus(bool resolving, TimePoint now = Clock::now()) const {
+        PlayerLoadingStatus status;
         const auto progress = startupProgress(now);
-        if (!progress) return startupSearchText(now);
-        if (*progress >= 1.0f) return resolving ? startupSearchText(now) : statusText(now);
-        const std::string eta = startupEta(now);
-        return eta.empty() ? "Preparing video" : "Preparing video · " + eta;
+        const bool downloading = progress && *progress < 1.0f;
+        const bool probeFresh = remux_ && probeReceivedAt_ != TimePoint{} &&
+                                now - probeReceivedAt_ < std::chrono::seconds(8) && remoteProbe_.active;
+        const int phaseElapsed = secondsSince(phaseStarted_, now);
+        if (downloading) {
+            status.stage = "Buffering";
+            status.progress = progress;
+        } else if (resolving && probeFresh && remoteProbe_.candidateIndex > 0) {
+            status.stage = "Trying source " + std::to_string(remoteProbe_.candidateIndex);
+            if (remoteProbe_.candidateCount > 0) status.stage += " of " + std::to_string(remoteProbe_.candidateCount);
+        } else if (resolving && probeFresh) {
+            status.stage = "Comparing sources";
+        } else if (resolving) {
+            status.stage = remux_ ? "Finding a stream" : "Loading";
+        } else if (phaseElapsed >= 12) {
+            status.stage = "Waiting for video data";
+        } else {
+            status.stage = "Starting playback";
+        }
+
+        if (const auto remaining = readinessSecondsRemaining(now)) {
+            status.detail = "About " + std::to_string(*remaining) + " seconds left";
+            return status;
+        }
+        const int typical =
+            resolving && remux_
+                ? (resolveSamples_ >= 3 ? std::clamp(static_cast<int>(std::round(resolveAverageSeconds_)), 20, 180)
+                                        : 60)
+                : 20;
+        const int total = secondsSince(loadStarted_, now);
+        if (phaseElapsed >= typical) status.detail = "Taking longer than usual (" + clockDuration(total) + ")";
+        return status;
     }
 
     [[nodiscard]] std::string remotePrefetchText(TimePoint now = Clock::now()) const {
@@ -284,10 +297,21 @@ private:
         if (!remux_ || samples < 3 || phaseStarted_ == TimePoint{}) return {};
         const double remaining = average - std::chrono::duration<double>(now - phaseStarted_).count();
         if (remaining < 3.0 || remaining > 180.0) return {};
-        return " · about " + std::to_string(static_cast<int>(std::ceil(remaining / 5.0)) * 5) + "s remaining";
+        return " - about " + std::to_string(static_cast<int>(std::ceil(remaining / 5.0)) * 5) + "s remaining";
     }
 
-    [[nodiscard]] std::optional<std::string> readinessEta(TimePoint now) const {
+    static int secondsSince(TimePoint start, TimePoint now) {
+        if (start == TimePoint{} || now <= start) return 0;
+        return static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(now - start).count());
+    }
+
+    static std::string clockDuration(int seconds) {
+        const int minutes = seconds / 60;
+        const int rest = seconds % 60;
+        return std::to_string(minutes) + (rest < 10 ? ":0" : ":") + std::to_string(rest);
+    }
+
+    [[nodiscard]] std::optional<int> readinessSecondsRemaining(TimePoint now) const {
         if (!remux_ || remotePrefetch_.startupReady || remotePrefetch_.startupRequiredBytes == 0 ||
             remotePrefetch_.startupReadableBytes >= remotePrefetch_.startupRequiredBytes || positiveReadSamples_ < 2 ||
             observedReadRate_ <= 0.0 || lastReadProgressAt_ == TimePoint{} ||
@@ -297,7 +321,13 @@ private:
             static_cast<double>(remotePrefetch_.startupRequiredBytes - remotePrefetch_.startupReadableBytes) /
             observedReadRate_;
         if (!std::isfinite(remaining) || remaining < 1.0 || remaining > 300.0) return std::nullopt;
-        return " · about " + std::to_string(static_cast<int>(std::ceil(remaining / 5.0)) * 5) + "s remaining";
+        return static_cast<int>(std::ceil(remaining / 5.0)) * 5;
+    }
+
+    [[nodiscard]] std::optional<std::string> readinessEta(TimePoint now) const {
+        const auto remaining = readinessSecondsRemaining(now);
+        if (!remaining) return std::nullopt;
+        return " - about " + std::to_string(*remaining) + "s remaining";
     }
 
     PlayerBufferPhase phase_ = PlayerBufferPhase::Resolving;
@@ -307,6 +337,7 @@ private:
     int lastPositionMs_ = -1;
     bool playbackAdvanced_ = false;
     TimePoint phaseStarted_{};
+    TimePoint loadStarted_{};
     TimePoint lastAdvancing_{};
     RemuxPrefetchStatus remotePrefetch_{};
     TimePoint remoteReceivedAt_{};

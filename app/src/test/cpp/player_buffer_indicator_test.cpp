@@ -13,7 +13,7 @@ int main() {
     b.observe(true, false, false, false, false, 0, 0, true, false, t);
     assert(b.statusText(t) == "Resolving Remux stream");
     assert(!b.startupProgress(t).has_value());
-    assert(b.startupEta(t).empty());
+    assert(b.loadingStatus(true, t).detail.empty());
     b.observe(false, true, false, false, false, 0, 0, true, true, t);
     assert(b.phase() == PlayerBufferPhase::Connecting);
     assert(b.statusText(t + std::chrono::seconds(14)).find("Waiting") != std::string::npos);
@@ -51,7 +51,7 @@ int main() {
            std::string::npos);
     source.startupReadableBytes = 100;
     sourceProgress.setRemotePrefetch(source, t + std::chrono::seconds(16));
-    assert(sourceProgress.statusText(t + std::chrono::seconds(16)).find("Buffering—downloading slowly") !=
+    assert(sourceProgress.statusText(t + std::chrono::seconds(16)).find("Buffering (slow download)") !=
            std::string::npos);
     sourceProgress.setRemotePrefetch(source, t + std::chrono::seconds(37));
     assert(sourceProgress.statusText(t + std::chrono::seconds(37)).find("Waiting for Remux stream data") !=
@@ -91,14 +91,20 @@ int main() {
     assert(startup.statusText(t + std::chrono::seconds(7)).find("about 15s remaining") != std::string::npos);
     assert(startup.startupProgress(t + std::chrono::seconds(7)).has_value());
     assert(*startup.startupProgress(t + std::chrono::seconds(7)) == 0.3f);
+    {
+        const auto loading = startup.loadingStatus(false, t + std::chrono::seconds(7));
+        assert(loading.stage == "Buffering");
+        assert(loading.detail == "About 15 seconds left");
+        assert(loading.progress.has_value() && *loading.progress == 0.3f);
+    }
     assert(!startup.startupProgress(t + std::chrono::seconds(16)).has_value());
     assert(startup.statusText(t + std::chrono::seconds(16)).find("remaining") == std::string::npos);
     measure.startupReady = true;
     startup.setRemotePrefetch(measure, t + std::chrono::seconds(17));
     assert(startup.startupProgress(t + std::chrono::seconds(17)) == 1.0f);
-    assert(startup.startupDisplayText(false, t + std::chrono::seconds(17)) == "Waiting for Remux stream data");
-    assert(startup.startupDisplayText(true, t + std::chrono::seconds(17)).find("Finding playable source") !=
-           std::string::npos);
+    assert(startup.loadingStatus(false, t + std::chrono::seconds(17)).stage == "Waiting for video data");
+    assert(startup.loadingStatus(true, t + std::chrono::seconds(17)).stage == "Finding a stream");
+    assert(!startup.loadingStatus(true, t + std::chrono::seconds(17)).progress.has_value());
     assert(startup.statusText(t + std::chrono::seconds(17)).find("remaining") == std::string::npos);
     startup.clearRemotePrefetch();
     assert(startup.statusText(t + std::chrono::seconds(18)).find("remaining") == std::string::npos);
@@ -119,24 +125,39 @@ int main() {
     learned.observe(false, true, false, false, false, 0, 0, true, false, next + std::chrono::seconds(15));
     assert(learned.statusText(next + std::chrono::seconds(16)).find("remaining") != std::string::npos);
 
-    // A cold Remux search shows a qualified estimate immediately; an active
-    // server probe replaces the generic stage without claiming torrent bytes.
+    // A cold Remux search names the stage plainly with no invented estimate;
+    // an active server probe replaces it without claiming torrent bytes.
     PlayerBufferIndicator pendingProbe;
     pendingProbe.observe(true, false, false, false, false, 0, 0, true, true, t);
-    assert(pendingProbe.startupSearchText(t).find("about 60s typical remaining") != std::string::npos);
+    assert(pendingProbe.loadingStatus(true, t).stage == "Finding a stream");
+    assert(pendingProbe.loadingStatus(true, t).detail.empty());
+    assert(!pendingProbe.loadingStatus(true, t).progress.has_value());
     RemuxStartupProbeStatus activeProbe;
     activeProbe.active = true;
     activeProbe.candidateIndex = 2;
     activeProbe.candidateCount = 5;
     pendingProbe.setStartupProbe(activeProbe, t + 10s);
-    assert(pendingProbe.startupSearchText(t + 10s).find("Checking source 2/5") != std::string::npos);
+    assert(pendingProbe.loadingStatus(true, t + 10s).stage == "Trying source 2 of 5");
     measure.startupReady = true;
     pendingProbe.setRemotePrefetch(measure, t + 10s);
-    assert(pendingProbe.startupDisplayText(true, t + 10s).find("Checking source 2/5") != std::string::npos);
-    assert(pendingProbe.startupDisplayText(true, t + 10s).find("opening player") == std::string::npos);
-    assert(pendingProbe.startupSearchText(t + 70s).find("70s elapsed") != std::string::npos);
+    assert(pendingProbe.loadingStatus(true, t + 10s).stage == "Trying source 2 of 5");
+    activeProbe.candidateIndex = 0;
+    pendingProbe.setStartupProbe(activeProbe, t + 12s);
+    assert(pendingProbe.loadingStatus(true, t + 12s).stage == "Comparing sources");
+    assert(pendingProbe.loadingStatus(true, t + 70s).detail == "Taking longer than usual (1:10)");
     pendingProbe.clearRemotePrefetch();
-    assert(pendingProbe.startupSearchText(t + 71s).find("Finding playable source") != std::string::npos);
+    assert(pendingProbe.loadingStatus(true, t + 71s).stage == "Finding a stream");
+    for (const auto& text : {pendingProbe.loadingStatus(true, t + 71s).detail, pendingProbe.statusText(t + 71s)})
+        for (const unsigned char c : text) assert(c < 0x80);
+
+    // Direct Jellyfin playback has no Remux telemetry: plain stages only.
+    PlayerBufferIndicator direct;
+    direct.observe(true, false, false, false, false, 0, 0, false, false, t);
+    assert(direct.loadingStatus(true, t).stage == "Loading");
+    direct.observe(false, true, false, false, false, 0, 0, false, false, t + 1s);
+    assert(direct.loadingStatus(false, t + 2s).stage == "Starting playback");
+    assert(direct.loadingStatus(false, t + 14s).stage == "Waiting for video data");
+    assert(!direct.playbackStarted());
 
     // A resumed item starts at a nonzero timestamp but has not yet advanced.
     PlayerBufferIndicator coldResume;

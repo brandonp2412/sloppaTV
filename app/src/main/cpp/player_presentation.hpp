@@ -7,6 +7,7 @@
 #include "playback_coordinator.hpp"
 #include "player_controls_renderer.hpp"
 #include "player_header_renderer.hpp"
+#include "player_loading_renderer.hpp"
 #include "player_overlay_renderer.hpp"
 #include "player_progress_renderer.hpp"
 #include "player_screen.hpp"
@@ -109,6 +110,38 @@ public:
         return {x, y, width, height};
     }
 
+    // Dimmed full-screen artwork behind the loading view.
+    bool drawLoadingBackdrop(const JellyfinItem& item) {
+        ArtworkEntry* entry = artwork_.backdropTexture(session_, item, settings_.backdropMode, renderer_);
+        if (!entry || entry->texture == 0) return false;
+        const auto uv = coverRegion(*entry, Renderer::logicalWidth(), Renderer::logicalHeight());
+        renderer_.imageRegion(entry->texture, 0.0f, 0.0f, Renderer::logicalWidth(), Renderer::logicalHeight(), uv[0],
+                              uv[1], uv[2], uv[3], 0.42f);
+        return true;
+    }
+
+    bool drawCenteredLogo(const JellyfinItem& item, float x, float y, float maxWidth, float maxHeight) {
+        ArtworkEntry* entry = artwork_.logoTexture(session_, item, renderer_);
+        if (!entry || entry->texture == 0 || entry->sourceWidth <= 0 || entry->sourceHeight <= 0) return false;
+        const float aspect = static_cast<float>(entry->sourceWidth) / static_cast<float>(entry->sourceHeight);
+        float width = maxWidth;
+        float height = width / aspect;
+        if (height > maxHeight) {
+            height = maxHeight;
+            width = height * aspect;
+        }
+        renderer_.image(entry->texture, x + (maxWidth - width) * 0.5f, y + (maxHeight - height) * 0.5f, width, height);
+        return true;
+    }
+
+    void drawCenteredLine(float centerY, float scale, std::string_view value, Color color, float maxWidth) {
+        float fitted = scale;
+        const float measured = renderer_.textWidth(fitted, value);
+        if (maxWidth > 0.0f && measured > maxWidth && measured > 0.0f) fitted *= maxWidth / measured;
+        const float height = 12.0f * fitted * uiTextScale(settings_.uiTextSize);
+        renderer_.textCentered(0.0f, centerY - height * 0.5f, Renderer::logicalWidth(), height, fitted, value, color);
+    }
+
     void drawModalSurface(float x, float y, float width, float height, float radius) {
         material_tv::dialog(renderer_, x, y, width, height, radius);
     }
@@ -157,6 +190,23 @@ private:
             scaledWidth,
             scaledHeight,
         };
+    }
+
+    [[nodiscard]] static std::array<float, 4> coverRegion(const ArtworkEntry& entry, float width, float height) {
+        const int sourceWidth = entry.sourceWidth > 0 ? entry.sourceWidth : entry.decoded.width;
+        const int sourceHeight = entry.sourceHeight > 0 ? entry.sourceHeight : entry.decoded.height;
+        if (sourceWidth <= 0 || sourceHeight <= 0 || width <= 0.0f || height <= 0.0f) return {0.0f, 0.0f, 1.0f, 1.0f};
+        const float sourceAspect = static_cast<float>(sourceWidth) / static_cast<float>(sourceHeight);
+        const float targetAspect = width / height;
+        if (sourceAspect > targetAspect) {
+            const float visible = targetAspect / sourceAspect;
+            return {(1.0f - visible) * 0.5f, 0.0f, (1.0f + visible) * 0.5f, 1.0f};
+        }
+        if (sourceAspect < targetAspect) {
+            const float visible = sourceAspect / targetAspect;
+            return {0.0f, (1.0f - visible) * 0.5f, 1.0f, (1.0f + visible) * 0.5f};
+        }
+        return {0.0f, 0.0f, 1.0f, 1.0f};
     }
 
     void drawCoverTexture(const ArtworkEntry& entry, float x, float y, float width, float height, float radius) {
@@ -231,6 +281,67 @@ bool renderPlayerTrickplayPresentation(Renderer& renderer, PlayerPresentationUi<
         [&ui](float x, float y, float width, float height, float scale, std::string_view value, Color color) {
             ui.drawLeftAlignedSingleLineFit(x, y, width, height, scale, value, color);
         });
+}
+
+template <typename ArtworkLike>
+void renderPlayerLoadingPresentation(Renderer& renderer, PlayerPresentationUi<ArtworkLike>& ui,
+                                     const JellyfinItem& item, const PlayerBufferIndicator& buffer, bool resolving,
+                                     const AppSettings& settings, std::chrono::steady_clock::time_point now) {
+    renderer.rect(0.0f, 0.0f, Renderer::logicalWidth(), Renderer::logicalHeight(), material_tv::background);
+    if (ui.drawLoadingBackdrop(item)) {
+        // Keep the artwork as atmosphere; the centre column must stay legible.
+        renderer.rect(0.0f, 0.0f, Renderer::logicalWidth(), Renderer::logicalHeight(), Color{0.0f, 0.0f, 0.0f, 0.45f});
+        renderer.verticalGradient(0.0f, 0.0f, Renderer::logicalWidth(), Renderer::logicalHeight(),
+                                  Color{0.0f, 0.0f, 0.0f, 0.25f}, Color{0.0f, 0.0f, 0.0f, 0.75f});
+    }
+
+    const bool episode = !item.seriesName.empty();
+    const std::string title = episode ? item.seriesName : item.name;
+    std::string subtitle;
+    if (episode) {
+        const std::string number = episodeNumberLabel(item);
+        subtitle = number.empty() ? item.name : (item.name.empty() ? number : number + "  " + item.name);
+    } else if (item.productionYear > 0) {
+        subtitle = std::to_string(item.productionYear);
+    }
+    const PlayerLoadingStatus status = buffer.loadingStatus(resolving, now);
+    // Wrap before narrowing to float so the sweep stays smooth on long uptimes.
+    const auto animationSeconds =
+        static_cast<float>(std::fmod(std::chrono::duration<double>(now.time_since_epoch()).count(), 3600.0));
+
+    renderPlayerLoading(
+        renderer,
+        PlayerLoadingRenderState{
+            .title = title,
+            .subtitle = subtitle,
+            .stage = status.stage,
+            .detail = status.detail,
+            .hint = "Press Back to cancel",
+            .progress = status.progress,
+            .animationSeconds = animationSeconds,
+            .logicalWidth = Renderer::logicalWidth(),
+            .logicalHeight = Renderer::logicalHeight(),
+        },
+        PlayerLoadingRenderStyle<Color>{
+            .title = material_tv::onSurface,
+            .subtitle = material_tv::onSurfaceVariant,
+            .stage = material_tv::onSurface,
+            .detail = material_tv::onSurfaceVariant,
+            .hint = material_tv::onSurfaceDisabled,
+            .track = material_tv::track,
+            .fill = material_tv::primary,
+        },
+        [&ui, &item](float x, float y, float maxWidth, float maxHeight) {
+            return ui.drawCenteredLogo(item, x, y, maxWidth, maxHeight);
+        },
+        [&ui](float centerY, float scale, std::string_view value, Color color, float maxWidth) {
+            ui.drawCenteredLine(centerY, scale, value, color, maxWidth);
+        });
+
+    if (settings.showClock) {
+        ui.drawRightAlignedSingleLine(1840.0f, 46.0f, 2.05f, formatLocalClock(std::time(nullptr), settings.clock24Hour),
+                                      material_tv::onSurfaceVariant, 210.0f);
+    }
 }
 
 template <typename ArtworkLike>
@@ -355,6 +466,15 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
             [](float r, float g, float b, float a) { return Color{r, g, b, a}; });
     }
     if (!showOverlay) return;
+    // Before the first frame, show a dedicated loading view instead of a
+    // timeline and transport controls that cannot do anything yet. Pressing
+    // Up still reveals the controls (for audio or subtitle choices).
+    if (preparingInitialPlayback && playerScreenState.preparationOverlayEnabled() && !buffer.playbackStarted() &&
+        !playerScreenState.controlsActive(now) && playerScreenState.trackPicker() == PlayerTrackPicker::None &&
+        !playerScreenState.subtitleOffsetOverlayVisible() && !playerScreenState.skipDisablePromptVisible()) {
+        renderPlayerLoadingPresentation(renderer, ui, activeItem, buffer, resolving, settings, now);
+        return;
+    }
     const std::string waitStatus = playerWaitStatus(resolving, status == PlayerStatus::Preparing,
                                                     playbackCoordinator.tracks().subtitleBusy(), buffer, now);
 
@@ -396,7 +516,10 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
     }
     const auto startupProgress = preparingInitialPlayback && isRemux ? buffer.startupProgress(now) : std::nullopt;
     std::string startupLabel;
-    if (preparingInitialPlayback && isRemux) startupLabel = buffer.startupDisplayText(resolving, now);
+    if (preparingInitialPlayback && !buffer.playbackStarted()) {
+        const PlayerLoadingStatus loading = buffer.loadingStatus(resolving, now);
+        startupLabel = loading.detail.empty() ? loading.stage : loading.stage + " - " + loading.detail;
+    }
     // Keep the startup ETA in the existing status row, never on top of it.
     renderPlayerStatus(renderer,
                        PlayerStatusRenderState{
@@ -501,7 +624,7 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
             }
         }
         ui.drawLeftAlignedSingleLineFit(x + 42.0f, y + height - 47.0f, width - 84.0f, 28.0f, 1.1f,
-                                        "Up / Down to choose  ·  OK to select  ·  Back to close",
+                                        "Up / Down to choose     OK to select     Back to close",
                                         material_tv::onSurfaceVariant);
     }
 
