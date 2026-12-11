@@ -1,0 +1,1 @@
+Opening a stream now shows a dedicated loading screen with the title, a progress bar and one plain status line, instead of the full player controls. The bar shows real buffering progress when Remux reports it. Made-up time estimates are gone: you only see a measured time left, or 'Taking longer than usual'. Press Up to reach audio and subtitle choices, Back to cancel.
