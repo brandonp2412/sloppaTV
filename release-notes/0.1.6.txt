@@ -1,0 +1,1 @@
+Episodes now start in the audio the server picks, usually the show's original language, instead of a dubbed track the file marks as default. When the server gives no choice, English is preferred. Shows from a regular Jellyfin server open straight into the video again, without the stream loading screen meant for Remux.
