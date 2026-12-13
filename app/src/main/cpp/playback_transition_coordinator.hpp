@@ -65,7 +65,8 @@ public:
         const PlaybackTransitionPlan plan = playback_.activateTransition(
             item, target, streamRestart, transition.restartPaused, transition.audioStreamIndex,
             static_cast<VideoZoomMode>(settings_.zoomMode), now);
-        playerScreen_.beginPlayback(plan.startPositionMs, plan.durationMs, !work.episodeAdvance);
+        playerScreen_.beginPlayback(plan.startPositionMs, plan.durationMs,
+                                    showStreamLoadingScreen(runtime_.isRemuxServer(), work.episodeAdvance));
         if (plan.resetContinuation) playback_.syncQueueContinuation(queue_);
 
         if (const auto* selectedSubtitle = playback_.selectedSubtitleStream()) {

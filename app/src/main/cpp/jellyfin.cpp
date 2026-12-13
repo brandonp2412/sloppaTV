@@ -1103,8 +1103,16 @@ ApiValueResult<PlaybackTarget> JellyfinClient::resolvePlayback(const JellyfinSes
             if (selected != item.audios.end()) selectedAudio = &*selected;
         }
         if (!selectedAudio) {
-            const auto preferred = std::find_if(item.audios.begin(), item.audios.end(),
-                                                [](const JellyfinAudioStream& audio) { return audio.isDefault; });
+            // Capability guess only; the server and parsePlaybackInfoOffer make
+            // the real choice. Mirror its fallback language before the flag.
+            auto preferred = std::find_if(item.audios.begin(), item.audios.end(), [](const JellyfinAudioStream& audio) {
+                return audioLanguageKnown(audio.language) &&
+                       audioLanguageEquals(audio.language, kFallbackAudioLanguage);
+            });
+            if (preferred == item.audios.end()) {
+                preferred = std::find_if(item.audios.begin(), item.audios.end(),
+                                         [](const JellyfinAudioStream& audio) { return audio.isDefault; });
+            }
             selectedAudio = preferred == item.audios.end() ? &item.audios.front() : &*preferred;
         }
     }
@@ -1225,7 +1233,12 @@ ApiValueResult<PlaybackTarget> JellyfinClient::resolvePlayback(const JellyfinSes
         return result;
     }
 
-    const std::string desiredAudioLanguage = selectedAudio ? selectedAudio->language : std::string{};
+    // Carry a language across sources only for a track the user (or a saved
+    // series preference) explicitly chose. Never derive it from the item's
+    // default-flagged or first track: that let a French dub flagged as the
+    // container default override the server's original-language choice.
+    const bool explicitAudio = selectedAudio && audioStreamIndex >= 0 && selectedAudio->index == audioStreamIndex;
+    const std::string desiredAudioLanguage = explicitAudio ? selectedAudio->language : std::string{};
     auto offerResult = parsePlaybackInfoOffer(response.body, audioStreamIndex, subtitleStreamIndex, overrides,
                                               item.mediaSourceId, desiredAudioLanguage);
     if (!offerResult.ok) {
@@ -1238,12 +1251,15 @@ ApiValueResult<PlaybackTarget> JellyfinClient::resolvePlayback(const JellyfinSes
     auto& offer = offerResult.value;
     __android_log_print(ANDROID_LOG_INFO, kTag,
                         "PlaybackInfo selected item=%s S%dE%d elapsedMs=%lld sources=%d direct=%d "
-                        "selected=%s alternate=%s container=%s",
+                        "selected=%s alternate=%s container=%s serverDefaultAudio=%d audio=%d audioLanguage=%s",
                         item.id.c_str(), item.parentIndexNumber, item.indexNumber,
                         static_cast<long long>(playbackInfoElapsedMs), offer.sourceCount, offer.directPlaySourceCount,
                         offer.mediaSourceId.c_str(),
                         offer.alternativeMediaSourceId.empty() ? "(none)" : offer.alternativeMediaSourceId.c_str(),
-                        offer.container.c_str());
+                        offer.container.c_str(), offer.serverDefaultAudioStreamIndex, offer.audioStreamIndex,
+                        offer.audioOrdinal >= 0 && offer.audioOrdinal < static_cast<int>(offer.audioTracks.size())
+                            ? offer.audioTracks[static_cast<size_t>(offer.audioOrdinal)].language.c_str()
+                            : "");
     PlaybackTarget target;
     target.playSessionId = std::move(offer.playSessionId);
     target.mediaSourceId = std::move(offer.mediaSourceId);

@@ -22,6 +22,12 @@ int main() {
     episode.item.type = "Movie";
     assert(!isEpisodeAdvance(true, episode));
 
+    // Only Remux gets the stream loading view; Jellyfin opens straight to video.
+    assert(showStreamLoadingScreen(true, false));
+    assert(!showStreamLoadingScreen(false, false));
+    assert(!showStreamLoadingScreen(true, true));
+    assert(!showStreamLoadingScreen(false, true));
+
     PlaybackTarget target;
     target.url = "https://example.test/video";
     JellyfinItem item;

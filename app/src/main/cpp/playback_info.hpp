@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio_policy.hpp"
 #include "jellyfin_types.hpp"
 #include "playback_profile.hpp"
 
@@ -16,6 +17,8 @@ struct PlaybackInfoOffer {
     int directPlaySourceCount = 0;
     int audioStreamIndex = -1;
     int audioOrdinal = -1;
+    // The source's DefaultAudioStreamIndex as the server sent it (-1 if none).
+    int serverDefaultAudioStreamIndex = -1;
     std::vector<JellyfinAudioStream> audioTracks;
     int subtitleStreamIndex = kSubtitleOffIndex;
     std::vector<JellyfinSubtitleStream> subtitleTracks;
@@ -32,7 +35,8 @@ std::string buildPlaybackInfoRequestBody(const JellyfinSession& session, const J
                                          int maxStreamingBitrate, int maxAudioChannels, int audioStreamIndex,
                                          int subtitleStreamIndex);
 
-ApiValueResult<PlaybackInfoOffer> parsePlaybackInfoOffer(std::string_view responseBody, int audioStreamIndex,
-                                                         int subtitleStreamIndex, PlaybackOverrides overrides = {},
-                                                         std::string_view requestedMediaSourceId = {},
-                                                         std::string_view preferredAudioLanguage = {});
+ApiValueResult<PlaybackInfoOffer>
+parsePlaybackInfoOffer(std::string_view responseBody, int audioStreamIndex, int subtitleStreamIndex,
+                       PlaybackOverrides overrides = {}, std::string_view requestedMediaSourceId = {},
+                       std::string_view preferredAudioLanguage = {},
+                       std::string_view fallbackAudioLanguage = kFallbackAudioLanguage);

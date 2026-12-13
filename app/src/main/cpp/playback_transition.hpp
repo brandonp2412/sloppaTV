@@ -19,6 +19,13 @@ inline bool isEpisodeAdvance(bool playerScreen, const PendingPlaybackTransition&
            transition.item.type == "Episode";
 }
 
+// The full-screen loading view is for Remux, which can spend a while finding
+// and buffering a torrent. A plain Jellyfin source opens straight into video,
+// and an automatic next episode keeps its own quiet hand-off.
+inline bool showStreamLoadingScreen(bool remuxServer, bool episodeAdvance) {
+    return remuxServer && !episodeAdvance;
+}
+
 class PlaybackTransitionState {
 public:
     void reset() {
