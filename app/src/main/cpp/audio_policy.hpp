@@ -96,6 +96,17 @@ inline std::string canonicalAudioLanguage(std::string language) {
     return language;
 }
 
+// Used when neither the user nor the server chose an audio track. Container
+// default flags are often set on a dub (e.g. French "MULTi" releases), so a
+// known language is a better guess than the flagged or first track.
+inline constexpr std::string_view kFallbackAudioLanguage = "eng";
+
+// Untagged ("", "und") tracks carry no language evidence and never match.
+inline bool audioLanguageKnown(std::string_view language) {
+    const std::string canonical = canonicalAudioLanguage(std::string(language));
+    return !canonical.empty() && canonical != "und" && canonical != "unknown";
+}
+
 inline bool audioLanguageEquals(std::string_view left, std::string_view right) {
     return canonicalAudioLanguage(std::string(left)) == canonicalAudioLanguage(std::string(right));
 }

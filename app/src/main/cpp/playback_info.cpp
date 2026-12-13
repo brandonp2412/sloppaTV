@@ -178,7 +178,8 @@ std::string buildPlaybackInfoRequestBody(const JellyfinSession& session, const J
 ApiValueResult<PlaybackInfoOffer> parsePlaybackInfoOffer(std::string_view responseBody, int audioStreamIndex,
                                                          int subtitleStreamIndex, PlaybackOverrides overrides,
                                                          std::string_view requestedMediaSourceId,
-                                                         std::string_view preferredAudioLanguage) {
+                                                         std::string_view preferredAudioLanguage,
+                                                         std::string_view fallbackAudioLanguage) {
     ApiValueResult<PlaybackInfoOffer> result;
     try {
         const auto data = json::parse(responseBody);
@@ -290,7 +291,8 @@ ApiValueResult<PlaybackInfoOffer> parsePlaybackInfoOffer(std::string_view respon
         // audio tracks and carry the native ordinal to libmpv.
         offer.sourceFingerprint = playbackSourceFingerprint(*source);
         offer.sourceRuntimeTicks = scalarValueOr<int64_t>(*source, "RunTimeTicks", 0);
-        offer.audioStreamIndex = scalarValueOr(*source, "DefaultAudioStreamIndex", -1);
+        offer.serverDefaultAudioStreamIndex = scalarValueOr(*source, "DefaultAudioStreamIndex", -1);
+        offer.audioStreamIndex = offer.serverDefaultAudioStreamIndex;
         if (source->contains("MediaStreams") && (*source)["MediaStreams"].is_array()) {
             for (const auto& track : (*source)["MediaStreams"]) {
                 if (!track.is_object()) continue;
@@ -318,18 +320,34 @@ ApiValueResult<PlaybackInfoOffer> parsePlaybackInfoOffer(std::string_view respon
                 }
             }
         }
-        auto chosenAudio = offer.audioTracks.end();
-        if (!preferredAudioLanguage.empty()) {
-            chosenAudio =
-                std::find_if(offer.audioTracks.begin(), offer.audioTracks.end(), [&](const JellyfinAudioStream& track) {
-                    return audioLanguageEquals(track.language, preferredAudioLanguage);
+        // Audio precedence:
+        //  1. the language of a track the user (or a saved series preference)
+        //     explicitly chose, re-mapped onto THIS source's tracks;
+        //  2. the explicitly requested index when no language was carried;
+        //  3. the server's DefaultAudioStreamIndex when the client made no
+        //     choice. Remux and Jellyfin resolve it from the user's audio
+        //     preference or the title's original language;
+        //  4. a track in the fallback language (English);
+        //  5. the container's default-flagged track, then the first track.
+        // Untagged tracks never satisfy a language match.
+        const auto withLanguage = [&](std::string_view language) {
+            if (!audioLanguageKnown(language)) return offer.audioTracks.end();
+            return std::find_if(
+                offer.audioTracks.begin(), offer.audioTracks.end(), [&](const JellyfinAudioStream& track) {
+                    return audioLanguageKnown(track.language) && audioLanguageEquals(track.language, language);
                 });
-        }
-        if (chosenAudio == offer.audioTracks.end() && audioStreamIndex >= 0 && preferredAudioLanguage.empty()) {
-            chosenAudio =
-                std::find_if(offer.audioTracks.begin(), offer.audioTracks.end(),
-                             [&](const JellyfinAudioStream& track) { return track.index == audioStreamIndex; });
-        }
+        };
+        const auto withIndex = [&](int index) {
+            if (index < 0) return offer.audioTracks.end();
+            return std::find_if(offer.audioTracks.begin(), offer.audioTracks.end(),
+                                [&](const JellyfinAudioStream& track) { return track.index == index; });
+        };
+        auto chosenAudio = withLanguage(preferredAudioLanguage);
+        if (chosenAudio == offer.audioTracks.end() && preferredAudioLanguage.empty())
+            chosenAudio = withIndex(audioStreamIndex);
+        if (chosenAudio == offer.audioTracks.end() && audioStreamIndex < 0)
+            chosenAudio = withIndex(offer.serverDefaultAudioStreamIndex);
+        if (chosenAudio == offer.audioTracks.end()) chosenAudio = withLanguage(fallbackAudioLanguage);
         if (chosenAudio == offer.audioTracks.end()) {
             chosenAudio = std::find_if(offer.audioTracks.begin(), offer.audioTracks.end(),
                                        [](const JellyfinAudioStream& track) { return track.isDefault; });

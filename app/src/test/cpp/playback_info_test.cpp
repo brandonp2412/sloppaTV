@@ -319,6 +319,71 @@ int main() {
     assert(italian.value.audioOrdinal == 0);
     const auto unconfigured = parsePlaybackInfoOffer(multilingual, -1, kSubtitleOffIndex);
     assert(unconfigured.value.audioStreamIndex == 1);
+    assert(unconfigured.value.serverDefaultAudioStreamIndex == 1);
+
+    // French "MULTi" release: the French dub is first and flagged as the
+    // container default. Remux chose English from the show's original language,
+    // and nobody picked a track, so the server's choice must win.
+    const std::string multiRelease = R"({"MediaSources":[{
+        "Id":"multi","SupportsDirectPlay":true,
+        "DefaultAudioStreamIndex":2,
+        "MediaStreams":[
+            {"Type":"Video","Index":0,"Codec":"h264"},
+            {"Type":"Audio","Index":1,"Codec":"ac3","Language":"fre","IsDefault":true,"Channels":2},
+            {"Type":"Audio","Index":2,"Codec":"dts","Language":"eng","IsDefault":false,"Channels":6}
+        ]}]})";
+    const auto serverChoice = parsePlaybackInfoOffer(multiRelease, -1, kSubtitleOffIndex);
+    assert(serverChoice.ok && serverChoice.value.audioStreamIndex == 2);
+    assert(serverChoice.value.audioOrdinal == 1);
+    // A language is carried only for an explicit choice, which still wins.
+    const auto chosenFrench = parsePlaybackInfoOffer(multiRelease, 1, kSubtitleOffIndex, {}, {}, "fre");
+    assert(chosenFrench.ok && chosenFrench.value.audioStreamIndex == 1);
+    assert(chosenFrench.value.audioOrdinal == 0);
+    const auto chosenIndex = parsePlaybackInfoOffer(multiRelease, 1, kSubtitleOffIndex);
+    assert(chosenIndex.ok && chosenIndex.value.audioStreamIndex == 1);
+
+    // No server default (unprobed or metadata-poor): prefer English over the
+    // flagged French dub, accepting "en" / "English" aliases.
+    auto noServerDefault = nlohmann::json::parse(multiRelease);
+    noServerDefault["MediaSources"][0]["DefaultAudioStreamIndex"] = nullptr;
+    const auto englishFallback = parsePlaybackInfoOffer(noServerDefault.dump(), -1, kSubtitleOffIndex);
+    assert(englishFallback.ok && englishFallback.value.audioStreamIndex == 2);
+    assert(englishFallback.value.audioOrdinal == 1);
+    assert(englishFallback.value.serverDefaultAudioStreamIndex == -1);
+    noServerDefault["MediaSources"][0]["MediaStreams"][2]["Language"] = "English";
+    assert(parsePlaybackInfoOffer(noServerDefault.dump(), -1, kSubtitleOffIndex).value.audioStreamIndex == 2);
+    // A server default that is not on this source is ignored.
+    noServerDefault["MediaSources"][0]["DefaultAudioStreamIndex"] = 9;
+    noServerDefault["MediaSources"][0]["MediaStreams"][2]["Language"] = "eng";
+    assert(parsePlaybackInfoOffer(noServerDefault.dump(), -1, kSubtitleOffIndex).value.audioStreamIndex == 2);
+    // An explicit language missing from this source falls back to English,
+    // not to the flagged dub.
+    noServerDefault["MediaSources"][0]["DefaultAudioStreamIndex"] = nullptr;
+    const auto missingGerman = parsePlaybackInfoOffer(noServerDefault.dump(), 3, kSubtitleOffIndex, {}, {}, "deu");
+    assert(missingGerman.ok && missingGerman.value.audioStreamIndex == 2);
+
+    // Untagged tracks never count as English; the flagged track wins, then
+    // the first track.
+    const std::string untagged = R"({"MediaSources":[{
+        "Id":"untagged","SupportsDirectPlay":true,
+        "MediaStreams":[
+            {"Type":"Audio","Index":1,"Codec":"ac3","Language":"und","Channels":2},
+            {"Type":"Audio","Index":2,"Codec":"aac","IsDefault":true,"Channels":2},
+            {"Type":"Audio","Index":3,"Codec":"aac","Language":"","Channels":2}
+        ]}]})";
+    const auto untaggedOffer = parsePlaybackInfoOffer(untagged, -1, kSubtitleOffIndex);
+    assert(untaggedOffer.ok && untaggedOffer.value.audioStreamIndex == 2);
+    auto unflagged = nlohmann::json::parse(untagged);
+    unflagged["MediaSources"][0]["MediaStreams"][1]["IsDefault"] = false;
+    const auto firstUntagged = parsePlaybackInfoOffer(unflagged.dump(), -1, kSubtitleOffIndex);
+    assert(firstUntagged.ok && firstUntagged.value.audioStreamIndex == 1);
+    assert(firstUntagged.value.audioOrdinal == 0);
+    // An untagged "preferred" language from an untagged chosen track is not a match.
+    const auto untaggedPreference = parsePlaybackInfoOffer(unflagged.dump(), -1, kSubtitleOffIndex, {}, {}, "und");
+    assert(untaggedPreference.ok && untaggedPreference.value.audioStreamIndex == 1);
+    // A non-English user language can replace the English fallback.
+    const auto frenchViewer = parsePlaybackInfoOffer(noServerDefault.dump(), -1, kSubtitleOffIndex, {}, {}, {}, "fra");
+    assert(frenchViewer.ok && frenchViewer.value.audioStreamIndex == 1);
     const auto absentVersionOffer = parsePlaybackInfoOffer(R"({
         "MediaSources": [
             {"Id":"first","SupportsDirectPlay":true},
