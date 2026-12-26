@@ -1,182 +1,55 @@
-require "open3"
-require "pathname"
-require "shellwords"
-
-def project_root
-  File.expand_path("..", __dir__)
-end
-
-def metadata_path
-  File.join(project_root, "fastlane", "metadata", "android")
-end
-
-def release_aab
-  configured = ENV.fetch(
-    "SLOPPATV_RELEASE_AAB",
-    File.join(project_root, "app", "build", "outputs", "bundle", "release", "app-release.aab")
-  )
-  return configured if Pathname.new(configured).absolute?
-
-  File.expand_path(configured, project_root)
-end
-
-def release_gradle_user_home
-  ENV.fetch("SLOPPATV_RELEASE_GRADLE_USER_HOME", File.join(project_root, ".gradle-release"))
-end
-
-def signing_properties
-  File.readlines(File.join(project_root, "key.properties"), chomp: true).each_with_object({}) do |line, properties|
-    stripped = line.strip
-    next if stripped.empty? || stripped.start_with?("#")
-
-    key, value = line.split("=", 2)
-    properties[key.strip] = value&.strip
-  end
-end
-
-def sha256_fingerprint(output)
-  match = output.match(/SHA256:\s*([0-9A-F:]+)/i)
-  UI.user_error!("Could not read SHA-256 signing certificate fingerprint") unless match
-  match[1].upcase
-end
-
-def verify_release_signer!
-  properties = signing_properties
-  store_file = properties.fetch("storeFile")
-  store_file = File.expand_path(store_file, project_root) unless Pathname.new(store_file).absolute?
-
-  expected_output, expected_error, expected_status = Open3.capture3(
-    "keytool", "-list", "-v",
-    "-keystore", store_file,
-    "-alias", properties.fetch("keyAlias"),
-    "-storepass", properties.fetch("storePassword")
-  )
-  UI.user_error!("Could not inspect configured release signing key: #{expected_error}") unless expected_status.success?
-
-  actual_output, actual_error, actual_status = Open3.capture3(
-    "keytool", "-printcert", "-jarfile", release_aab
-  )
-  UI.user_error!("Could not inspect release AAB signer: #{actual_error}") unless actual_status.success?
-
-  expected = sha256_fingerprint(expected_output)
-  actual = sha256_fingerprint(actual_output)
-  UI.user_error!("Release AAB signer mismatch: expected #{expected}, got #{actual}") unless actual == expected
-end
-
-def validate_metadata!
-  sh("python3 #{Shellwords.escape(File.join(project_root, 'tools', 'sync_play_store_screenshots.py'))} --validate-only")
-end
-
-def build_release_bundle!
-  gradle = Shellwords.escape(File.join(project_root, "gradlew"))
-  gradle_home = Shellwords.escape(release_gradle_user_home)
-  sh("GRADLE_USER_HOME=#{gradle_home} #{gradle} --no-daemon bundleRelease")
-  UI.user_error!("Release AAB was not produced at #{release_aab}") unless File.file?(release_aab)
-  verify_release_signer!
-end
-
-def upload_store!(track:, include_bundle:)
-  options = {
-    package_name: "app.sloppatv",
-    metadata_path: metadata_path,
-    track: track,
-    release_status: ENV.fetch("PLAY_RELEASE_STATUS", "completed"),
-    # Never turn a failed review submission into a successful draft upload.
-    changes_not_sent_for_review: false,
-    rescue_changes_not_sent_for_review: false,
-    skip_upload_apk: true,
-    skip_upload_aab: !include_bundle,
-    skip_upload_metadata: false,
-    skip_upload_images: false,
-    skip_upload_screenshots: false,
-    skip_upload_changelogs: !include_bundle
-  }
-  options[:aab] = release_aab if include_bundle
-  options[:json_key] = ENV["SUPPLY_JSON_KEY"] if ENV["SUPPLY_JSON_KEY"]
-  options[:json_key_data] = ENV["SUPPLY_JSON_KEY_DATA"] if ENV["SUPPLY_JSON_KEY_DATA"]
-  upload_to_play_store(**options)
-end
-
-def sync_screenshots!
-  source = ENV.fetch("SLOPPATV_SCREENSHOT_DIR", File.join(project_root, "artifacts", "ci-screenshots"))
-  sh(
-    "python3 #{Shellwords.escape(File.join(project_root, 'tools', 'sync_play_store_screenshots.py'))} " \
-    "--source #{Shellwords.escape(source)}"
-  )
-end
-
-def ensure_play_credentials!
-  return if ENV["SUPPLY_JSON_KEY"] || ENV["SUPPLY_JSON_KEY_DATA"]
-
-  UI.user_error!("Set SUPPLY_JSON_KEY to a service-account JSON file or SUPPLY_JSON_KEY_DATA to its JSON contents")
-end
-
-def configure_utf8!
-  ENV["LC_ALL"] ||= "C.UTF-8"
-  ENV["LANG"] ||= "C.UTF-8"
-end
-
-def ensure_production_confirmation!
-  return if ENV["PLAY_PRODUCTION"] == "1"
-
-  UI.user_error!("Production deploy blocked. Set PLAY_PRODUCTION=1 to confirm a production release")
-end
-
-def ensure_track!(track)
-  allowed = %w[internal alpha beta production]
-  UI.user_error!("Unsupported Play track: #{track}") unless allowed.include?(track)
-end
-
+# The same file is used by every app. The package name is in Appfile and
+# lanes only one app needs are in Fastfile.app.
+skip_docs
 default_platform(:android)
 
+APP_ROOT = File.expand_path("..", __dir__)
+PLACEHOLDER_NOTES = ["bug fixes and improvements", "maintenance and internal changes", "release notes", "tbd", "todo"].freeze
+COMMIT_PREFIX = /^\s*(?:[-•]\s*)?(?:feat|fix|chore|ci|refactor|test|docs|build|perf|style)(?:\([^)]*\))?:/i
+
+def release_notes(version)
+  UI.user_error!("Pass version:<version>") if version.to_s.empty?
+  path = File.join(APP_ROOT, "release-notes", "#{version}.txt")
+  UI.user_error!("Write release-notes/#{version}.txt before releasing") unless File.file?(path)
+  notes = File.read(path, encoding: "UTF-8").strip
+  length = notes.encode("UTF-16LE").bytesize / 2
+  UI.user_error!("Release notes must be 1-500 characters, not #{length}") unless length.between?(1, 500)
+  UI.user_error!("Describe actual changes, not a placeholder") if PLACEHOLDER_NOTES.include?(notes.downcase.gsub(/\A[ •.\-]+|[ •.\-]+\z/, ""))
+  UI.user_error!("Rewrite commit subjects in plain English") if notes.match?(COMMIT_PREFIX)
+  "#{notes}\n"
+end
+
+def write_notes(notes, path)
+  target = File.expand_path(path, APP_ROOT)
+  FileUtils.mkdir_p(File.dirname(target))
+  File.write(target, notes)
+end
+
 platform :android do
-  before_all do
-    configure_utf8!
+  desc "Check release-notes/<version>.txt and copy it to the comma-separated paths in to:"
+  lane :notes do |options|
+    notes = release_notes(options[:version])
+    options[:to].to_s.split(",").each { |path| write_notes(notes, path) }
   end
 
-  desc "Copy generated Android TV screenshots into Fastlane metadata"
-  lane :screenshots do
-    sync_screenshots!
-    validate_metadata!
-  end
-
-  desc "Validate local Google Play listing metadata and graphics"
-  lane :validate_metadata do
-    validate_metadata!
-  end
-
-  desc "Upload listing text, graphics and TV screenshots without a binary"
-  lane :metadata do
-    ensure_play_credentials!
-    validate_metadata!
-    track = ENV.fetch("PLAY_TRACK", "internal")
-    ensure_track!(track)
-    upload_store!(track: track, include_bundle: false)
-  end
-
-  desc "Build the signed AAB and deploy it to Google Play internal testing"
-  lane :internal do
-    ensure_play_credentials!
-    validate_metadata!
-    build_release_bundle!
-    upload_store!(track: "internal", include_bundle: true)
-  end
-
-  desc "Deploy a prebuilt signed AAB and the current listing to Google Play production"
-  lane :production_artifact do
-    ensure_play_credentials!
-    ensure_production_confirmation!
-    validate_metadata!
-    UI.user_error!("Release AAB was not found at #{release_aab}") unless File.file?(release_aab)
-    upload_store!(track: "production", include_bundle: true)
-  end
-
-  desc "Build the signed AAB and deploy it to Google Play production"
-  lane :production do
-    ensure_play_credentials!
-    ensure_production_confirmation!
-    validate_metadata!
-    build_release_bundle!
-    upload_store!(track: "production", include_bundle: true)
+  desc "Publish an app bundle, its release notes and the store listing to Google Play production"
+  lane :release do |options|
+    notes = release_notes(options[:version])
+    aab = File.expand_path(options[:aab].to_s, APP_ROOT)
+    UI.user_error!("No app bundle at #{aab}") unless File.file?(aab)
+    metadata = ["play", "android"].map { |name| File.join(__dir__, "metadata", name) }.find { |path| File.directory?(path) }
+    write_notes(notes, File.join(metadata, "en-US", "changelogs", "default.txt"))
+    upload_to_play_store(
+      aab: aab,
+      metadata_path: metadata,
+      track: "production",
+      release_status: "completed",
+      sync_image_upload: true,
+      # Fail instead of leaving a release waiting for someone to send it for review.
+      changes_not_sent_for_review: false,
+      rescue_changes_not_sent_for_review: false
+    )
   end
 end
+
+import("Fastfile.app") if File.file?(File.join(__dir__, "Fastfile.app"))

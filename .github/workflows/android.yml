@@ -4,12 +4,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      play_listing_only:
-        description: "Refresh public/default and Android TV screenshots without releasing a binary"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -19,9 +13,6 @@ env:
 
 jobs:
   build:
-    # A listing-only refresh is intentionally independent of native build/lint
-    # gates, so stale website screenshots can be fixed without shipping an AAB.
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.play_listing_only != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -31,11 +22,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073 # v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
       - name: Require handwritten release notes
-        if: github.event_name == 'workflow_dispatch' && inputs.play_listing_only != true
+        if: github.event_name == 'workflow_dispatch'
         run: |
           version="$(scripts/next_version.sh)"
-          python3 scripts/release_notes.py "release-notes/$version.txt"
+          bundle exec fastlane notes version:"$version"
           echo "ORG_GRADLE_PROJECT_SLOPPATV_VERSION_NAME=$version" >> "$GITHUB_ENV"
 
       - name: Set up Java
@@ -85,7 +81,7 @@ jobs:
           sudo apt-get install --no-install-recommends -y clang-format clang-tidy cppcheck shellcheck
 
       - name: Set Play version code for main release
-        if: github.event_name == 'workflow_dispatch' && inputs.play_listing_only != true
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           play_version_code=$((100020 + GITHUB_RUN_NUMBER))
@@ -94,7 +90,7 @@ jobs:
           echo "Google Play version code: $play_version_code"
 
       - name: Configure Play signing identity
-        if: github.event_name == 'workflow_dispatch' && inputs.play_listing_only != true
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         env:
           SLOPPATV_KEYSTORE_BASE64: ${{ secrets.SLOPPATV_KEYSTORE_BASE64 }}
@@ -174,11 +170,11 @@ jobs:
         run: ./gradlew --no-daemon test assembleDebug
 
       - name: Build signed benchmark and release artifacts
-        if: github.event_name == 'workflow_dispatch' && inputs.play_listing_only != true
+        if: github.event_name == 'workflow_dispatch'
         run: ./gradlew --no-daemon assembleBenchmark assembleRelease bundleRelease
 
       - name: Build architecture release APKs
-        if: github.event_name == 'workflow_dispatch' && inputs.play_listing_only != true
+        if: github.event_name == 'workflow_dispatch'
         run: ./gradlew --no-daemon -PSLOPPATV_SPLIT_APKS=true assembleRelease
 
       - name: Run C++ quality gates
@@ -249,126 +245,53 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  publish-play-store:
-    name: Submit Android TV release to Google Play review
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.play_listing_only != true }}
-    needs: screenshots
+  publish-google-play:
+    name: Publish to Google Play
+    needs: [screenshots, create-github-release]
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    outputs:
-      submitted: ${{ steps.publish.outputs.submitted }}
-    permissions:
-      contents: write
+    concurrency:
+      group: google-play
+      cancel-in-progress: false
 
     steps:
       - name: Check out the tested source revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Download generated screenshots
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: sloppaTV-screenshots
           path: artifacts/ci-screenshots
 
       - name: Download tested Android build
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: sloppaTV-apks
           path: artifacts/apks
 
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073 # v1
-        with:
-          ruby-version: "3.4"
-          bundler-cache: true
-
-      - name: Update Play Store listing assets
+      - name: Update store listing screenshots
         run: python3 tools/sync_play_store_screenshots.py --source artifacts/ci-screenshots
 
-      - name: Prepare Google Play release notes
-        shell: bash
-        run: |
-          play_version_code=$((100020 + GITHUB_RUN_NUMBER))
-          release_notes="fastlane/metadata/android/en-US/changelogs/$play_version_code.txt"
-          python3 scripts/release_notes.py "release-notes/$(scripts/next_version.sh).txt" "$release_notes"
-
-      - name: Publish AAB, metadata, graphics and screenshots to production
-        id: publish
-        shell: bash
-        env:
-          SUPPLY_JSON_KEY_DATA: ${{ secrets.GOOGLE_PLAY_JSON_KEY }}
-          PLAY_PRODUCTION: "1"
-        run: |
-          set -euo pipefail
-          : "${SUPPLY_JSON_KEY_DATA:?GOOGLE_PLAY_JSON_KEY secret is required}"
-          release_aab="$(find artifacts/apks -type f -name '*.aab' -print -quit)"
-          test -n "$release_aab"
-          release_aab="$(realpath "$release_aab")"
-          publish_log="$RUNNER_TEMP/google-play-publish.log"
-
-          set +e
-          SLOPPATV_RELEASE_AAB="$release_aab" bundle exec fastlane android production_artifact 2>&1 | tee "$publish_log"
-          publish_status=${PIPESTATUS[0]}
-          set -e
-
-          if [[ "$publish_status" -eq 0 ]]; then
-            echo "submitted=true" >> "$GITHUB_OUTPUT"
-            {
-              echo "Google Play accepted build $((100020 + GITHUB_RUN_NUMBER)) for review via the API."
-              echo
-              echo "Google review and publication happen after this workflow finishes."
-              echo "Check [Publishing overview](https://play.google.com/console/u/0/developers/7752294226475422746/app/4974256539512236820/publishing) and [Submission activity](https://play.google.com/console/u/0/developers/7752294226475422746/app/4974256539512236820/publishing/submission-activity) for the current status."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          if grep -Fq 'upload certificate this APK is signed with is not yet valid because it has been recently reset' "$publish_log"; then
-            echo "submitted=false" >> "$GITHUB_OUTPUT"
-            echo "::error title=Google Play submission blocked::Google Play is still activating the recently reset upload certificate. No release was submitted; retry after activation."
-            exit "$publish_status"
-          fi
-
-          exit "$publish_status"
-
-  publish-play-listing:
-    name: Refresh Google Play default and TV screenshots
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.play_listing_only == true }}
-    # Use the last vetted, checked-in TV screenshots. No APK or emulator is
-    # required for a metadata-only refresh of the website's obsolete images.
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Check out listing assets
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Mirror current TV screenshots into the public/default listing
-        run: python3 tools/sync_play_store_screenshots.py --mirror-tv-to-phone
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073 # v1
+      - uses: ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073 # v1
         with:
           ruby-version: "3.4"
           bundler-cache: true
 
-      - name: Publish metadata and screenshots to Google Play
+      - name: Publish to Google Play
         env:
           SUPPLY_JSON_KEY_DATA: ${{ secrets.GOOGLE_PLAY_JSON_KEY }}
-          PLAY_TRACK: production
-        shell: bash
         run: |
-          set -euo pipefail
-          : "${SUPPLY_JSON_KEY_DATA:?GOOGLE_PLAY_JSON_KEY secret is required}"
-          bundle exec fastlane android metadata
+          aab="$(find artifacts/apks -type f -name '*.aab' -print -quit)"
+          bundle exec fastlane release aab:"$aab" version:"$(scripts/next_version.sh)"
 
   create-github-release:
     name: Create GitHub release
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.play_listing_only != true }}
-    needs: [build, screenshots, publish-play-store]
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: [build, screenshots]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -392,7 +315,7 @@ jobs:
         run: |
           set -euo pipefail
           version_name="$(scripts/next_version.sh)"
-          python3 scripts/release_notes.py "release-notes/$version_name.txt" release-notes.txt
+          cp "release-notes/$version_name.txt" release-notes.txt
           version_code=$((100020 + GITHUB_RUN_NUMBER))
           tag_name="v${version_name}+${version_code}"
           release_name="sloppaTV ${version_name} (build ${version_code})"
