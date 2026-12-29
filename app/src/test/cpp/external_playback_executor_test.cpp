@@ -195,6 +195,16 @@ int main() {
     assert(mpvLaunch.launch->skipSegmentsJson ==
            "[{\"type\":\"intro\",\"start\":0,\"end\":4},{\"type\":\"outro\",\"start\":5,\"end\":10}]");
 
+    client.segments.value = {JellyfinMediaSegment{.type = "Recap", .startTicks = 0, .endTicks = 848760000}};
+    client.detailed.value.parentIndexNumber = 1;
+    client.detailed.value.indexNumber = 1;
+    assert(executor.prepare(session, episodeRequest("app.mpvnova.player")));
+    assert(std::get<ExternalPlaybackCompletion>(completions.events.back()).launch->skipSegmentsJson == "[]");
+    client.detailed.value.indexNumber = 2;
+    assert(executor.prepare(session, episodeRequest("app.mpvnova.player")));
+    assert(std::get<ExternalPlaybackCompletion>(completions.events.back()).launch->skipSegmentsJson ==
+           "[{\"type\":\"recap\",\"start\":0,\"end\":84.876}]");
+
     client.calls.clear();
     client.segments.ok = false;
     client.segments.error = "segments unavailable";

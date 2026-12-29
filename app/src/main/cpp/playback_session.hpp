@@ -63,6 +63,7 @@ public:
     [[nodiscard]] const JellyfinMediaSegment* activeSkippableSegment(int64_t positionTicks) const {
         for (const auto& segment : mediaSegments_) {
             if (segment.endTicks - segment.startTicks < 30000000) continue;
+            if (isBogusRecap(activeItem_, segment)) continue;
             // External intro markers can be for a different cut or episode.
             // Do not offer a skip that would jump through most of this video.
             if (segment.type == "Intro" &&

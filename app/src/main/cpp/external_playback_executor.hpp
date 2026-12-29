@@ -52,12 +52,14 @@ struct ExternalPlaybackDiagnostic {
     std::string error;
 };
 
-inline std::string externalSkipSegmentsJson(const std::vector<JellyfinMediaSegment>& segments) {
+inline std::string externalSkipSegmentsJson(const JellyfinItem& item,
+                                            const std::vector<JellyfinMediaSegment>& segments) {
     std::ostringstream json;
     json << '[';
     bool first = true;
     for (const auto& segment : segments) {
         if (segment.endTicks - segment.startTicks < 30000000) continue;
+        if (isBogusRecap(item, segment)) continue;
         std::string type;
         if (segment.type == "Intro")
             type = "intro";
@@ -120,7 +122,7 @@ public:
             if (request.player.packageName == "app.mpvnova.player") {
                 auto segments = client_.getMediaSegments(session, playable.id);
                 if (segments.ok) {
-                    skipSegmentsJson = externalSkipSegmentsJson(segments.value);
+                    skipSegmentsJson = externalSkipSegmentsJson(playable, segments.value);
                 } else if (diagnostics_) {
                     diagnostics_(ExternalPlaybackDiagnostic{
                         .kind = ExternalPlaybackDiagnosticKind::MediaSegments,

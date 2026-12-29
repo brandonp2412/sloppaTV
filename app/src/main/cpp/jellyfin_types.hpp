@@ -132,6 +132,12 @@ struct JellyfinItem {
     bool externalAvailable = false;
 };
 
+// Segment providers sometimes label a series' opening scene as a recap, but
+// the very first episode has nothing before it to recap.
+inline bool isBogusRecap(const JellyfinItem& item, const JellyfinMediaSegment& segment) {
+    return segment.type == "Recap" && item.type == "Episode" && item.parentIndexNumber == 1 && item.indexNumber == 1;
+}
+
 struct JellyfinHomeRow {
     std::string title;
     std::vector<JellyfinItem> items;

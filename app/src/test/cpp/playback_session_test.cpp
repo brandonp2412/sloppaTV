@@ -169,6 +169,21 @@ int main() {
     state.setMediaSegments({{"Intro", 0, 9LL * 60 * 10000000}});
     assert(state.activeSkippableSegment(10LL * 10000000) == nullptr);
 
+    JellyfinItem premiere;
+    premiere.type = "Episode";
+    premiere.parentIndexNumber = 1;
+    premiere.indexNumber = 1;
+    state.setActive(premiere, {});
+    state.setMediaSegments({{.type = "Recap", .startTicks = 0, .endTicks = 848760000}});
+    assert(state.activeSkippableSegment(10LL * 10000000) == nullptr);
+    premiere.parentIndexNumber = 2;
+    state.setActive(premiere, {});
+    assert(state.activeSkippableSegment(10LL * 10000000) != nullptr);
+    premiere.parentIndexNumber = 1;
+    premiere.indexNumber = 2;
+    state.setActive(premiere, {});
+    assert(state.activeSkippableSegment(10LL * 10000000) != nullptr);
+
     state.requestHomeRefresh();
     assert(state.homeRefreshRequested());
     assert(state.takeHomeRefreshRequest());

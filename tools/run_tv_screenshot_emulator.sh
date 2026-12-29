@@ -10,12 +10,12 @@ adb_port="${SLOPPATV_ADB_PORT:-5041}"
 export ADB_SERVER_SOCKET="tcp:localhost:$adb_port"
 export ANDROID_ADB_SERVER_PORT="$adb_port"
 export ANDROID_SERIAL="emulator-$port"
-if ss -H -ltn "sport = :$adb_port" | grep -q .; then
+if [[ -n "$(ss -H -ltn "sport = :$adb_port")" ]]; then
     echo "Private ADB port $adb_port is already in use" >&2
     exit 1
 fi
 adb start-server
-if ss -H -ltn "sport = :$adb_port" | grep -q .; then
+if [[ -n "$(ss -H -ltn "sport = :$adb_port")" ]]; then
     echo "Private ADB port $adb_port is already in use" >&2
     exit 1
 fi
