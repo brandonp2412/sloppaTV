@@ -200,12 +200,13 @@ inline std::vector<ItemMenuAction> itemMenuActionIdsFor(const JellyfinItem& item
 
     std::vector<ItemMenuAction> result;
     result.reserve(10);
-    if (canRequestSeerr) result.push_back(ItemMenuAction::RequestInSeerr);
     if (hasExternalPlayer) result.push_back(ItemMenuAction::PlayExternal);
     if (hasQueue) result.push_back(ItemMenuAction::ViewQueue);
     result.push_back(ItemMenuAction::ToggleFavorite);
     result.push_back(ItemMenuAction::TogglePlayed);
     result.push_back(ItemMenuAction::ToggleHomeVisibility);
+    // Kept below the everyday actions so a stray OK after a long-press never files a request.
+    if (canRequestSeerr) result.push_back(ItemMenuAction::RequestInSeerr);
     result.push_back(ItemMenuAction::RefreshMetadata);
     if (item.canDelete) result.push_back(ItemMenuAction::DeleteMedia);
     result.push_back(ItemMenuAction::Back);

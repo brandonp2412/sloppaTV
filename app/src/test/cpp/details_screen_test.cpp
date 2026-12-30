@@ -1,5 +1,6 @@
 #include "details_screen.hpp"
 
+#include <algorithm>
 #include <cassert>
 
 int main() {
@@ -49,8 +50,15 @@ int main() {
     libraryMovie.type = "Movie";
     assert(!canRequestInSeerr(libraryMovie, false, true));
     assert(canRequestInSeerr(libraryMovie, true, true));
-    assert(itemMenuActionIdsFor(libraryMovie, false, false, false, true).front() == ItemMenuAction::RequestInSeerr);
-    assert(itemMenuActionIdsFor(libraryMovie, false, false, false).front() != ItemMenuAction::RequestInSeerr);
+    {
+        const auto withRequest = itemMenuActionIdsFor(libraryMovie, false, false, false, true);
+        const auto at = std::find(withRequest.begin(), withRequest.end(), ItemMenuAction::RequestInSeerr);
+        assert(at != withRequest.end());
+        assert(at != withRequest.begin());
+        assert(*(at - 1) == ItemMenuAction::ToggleHomeVisibility);
+        const auto without = itemMenuActionIdsFor(libraryMovie, false, false, false);
+        assert(std::find(without.begin(), without.end(), ItemMenuAction::RequestInSeerr) == without.end());
+    }
     episode.positionTicks = 2'400'000'000;
     const auto resumedActions = detailActionIdsFor(episode);
     assert(resumedActions[0] == DetailsAction::StartPlayback);
