@@ -67,6 +67,7 @@ inline std::string_view materialLabel(std::string_view value) {
         {"REFRESH METADATA", "Refresh metadata"},
         {"DELETE MEDIA", "Delete media"},
         {"DELETE REQUEST", "Delete request"},
+        {"REQUEST IN SEERR", "Request in Seerr"},
         {"ALL", "All"},
         {"FAVORITES", "Favorites"},
         {"GENRES", "Genres"},
