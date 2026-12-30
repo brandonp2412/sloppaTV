@@ -55,7 +55,7 @@ seerrDownloadProgressSummary(const std::string& mediaType, int mediaStatus,
 
     if (mediaType == "tv") {
         if (mediaStatus == 4) {
-            summary.status = "Partially available, still downloading";
+            summary.status = "Some episodes ready, more downloading";
         } else if (downloads.size() == 1) {
             summary.status = "Series downloading";
         } else {

@@ -71,9 +71,27 @@ public:
           detailsFlow_(detailsFlow), keyboard_(keyboard), accountFlow_(accountFlow), serverInfo_(serverInfo),
           loading_(loading), error_(error), renderBurstUntil_(renderBurstUntil) {}
 
-    [[nodiscard]] SeerrEndpoint searchEndpoint() const {
-        return serverInfo_.isRemux && !searchFlow_.state().seerrRequestSearch() ? SeerrEndpoint{}
-                                                                                : seerrApp_.endpoint();
+    // Seerr results sit beside the library or Remux results in every search, so
+    // anything that is not playable yet can be requested from the same screen.
+    [[nodiscard]] SeerrEndpoint searchEndpoint() const { return seerrApp_.endpoint(); }
+
+    [[nodiscard]] const char* searchHint() const {
+        if (!serverInfo_.isRemux) return "Search Jellyfin & Seerr";
+        return seerrApp_.endpoint().configured() ? "Search Remux & Seerr" : "Search Remux";
+    }
+
+    // Request a title in Seerr straight away when it has a TMDB id; otherwise
+    // open a Seerr search for it so the right result can be picked.
+    [[nodiscard]] ScreenInteractionHostEffects requestInSeerr(const JellyfinItem& item) {
+        ScreenInteractionHostEffects host;
+        if (auto effects = seerrApp_.requestLibraryItem(item)) {
+            host.seerrEffects.push_back(std::move(*effects));
+            return host;
+        }
+        searchFlow_.state().setQuery(seerrSearchQueryForItem(item));
+        host.merge(openSearch(true));
+        host.merge(search());
+        return host;
     }
 
     [[nodiscard]] ScreenInteractionHostEffects scheduleLiveSearch() {
@@ -117,11 +135,7 @@ public:
         ScreenInteractionHostEffects host;
         if (effects.hideTextInput) textInput_.hide();
         if (effects.openTextInput) {
-            const bool shown = textInput_.show(searchFlow_.state().query(),
-                                               (serverInfo_.isRemux && !searchFlow_.state().seerrRequestSearch()
-                                                    ? "Search Remux"
-                                                    : "Search Jellyfin & Seerr"),
-                                               kTextInputSearch);
+            const bool shown = textInput_.show(searchFlow_.state().query(), searchHint(), kTextInputSearch);
             searchScreens_.applyTextInputShown(shown);
         }
         if (effects.activateKeyboard) host.merge(activateKeyboard(true));
@@ -195,9 +209,7 @@ public:
             openPendingRemuxPlayer();
             break;
         case DetailsScreenHostAction::SearchSeerr:
-            searchFlow_.state().setQuery(detailsFlow_.item().name);
-            host.merge(openSearch(true));
-            host.merge(search());
+            host.merge(requestInSeerr(detailsFlow_.item()));
             break;
         case DetailsScreenHostAction::DeleteSeerrRequest:
             host.seerrEffects.push_back(seerrApp_.deleteCurrentRequest());
@@ -303,13 +315,16 @@ public:
             return {};
         case Screen::Details:
             return applyDetails(
-                detailsScreens_.handleDetails(detailsKey, serverInfo_.isRemux && seerrApp_.endpoint().configured()));
+                detailsScreens_.handleDetails(detailsKey, canRequestInSeerr(detailsFlow_.item(), serverInfo_.isRemux,
+                                                                            seerrApp_.endpoint().configured())));
         case Screen::Cast:
             return applyDetails(detailsScreens_.handleCast(detailsKey, mediaGridColumns()));
         case Screen::PersonItems:
             return applyDetails(detailsScreens_.handlePersonItems(detailsKey, mediaGridColumns()));
         case Screen::ItemMenu:
-            return applyDetails(detailsScreens_.handleItemMenu(detailsKey));
+            return applyDetails(
+                detailsScreens_.handleItemMenu(detailsKey, canRequestInSeerr(detailsFlow_.item(), serverInfo_.isRemux,
+                                                                             seerrApp_.endpoint().configured())));
         case Screen::Seasons:
             return applyDetails(detailsScreens_.handleSeasons(detailsKey, mediaGridColumns()));
         case Screen::Episodes:
@@ -343,9 +358,7 @@ private:
         searchFlow_.state().setSeerrRequestSearch(seerrRequested);
         navigation_.push(Screen::Search);
         screen_ = navigation_.current();
-        const bool shown = textInput_.show(
-            searchFlow_.state().query(),
-            (serverInfo_.isRemux && !seerrRequested ? "Search Remux" : "Search Jellyfin & Seerr"), kTextInputSearch);
+        const bool shown = textInput_.show(searchFlow_.state().query(), searchHint(), kTextInputSearch);
         searchScreens_.applyTextInputShown(shown);
         keyboard_.reset();
         error_.clear();

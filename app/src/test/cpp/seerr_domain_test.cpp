@@ -231,7 +231,7 @@ int main() {
     const auto movieRequest =
         mutations.completeRequest(configured, configured, media("seerr:movie:15"), 51, true, start);
     assert(movieRequest.outcome == SeerrDomainState::MutationOutcome::Applied);
-    assert(movieRequest.status == "Queued for download");
+    assert(movieRequest.status == "Searching for a release");
     const auto* requestedMovie = mutations.requests().findPending("seerr:movie:15");
     assert(requestedMovie && requestedMovie->requestId == 51 && requestedMovie->requested);
 
@@ -239,7 +239,7 @@ int main() {
     television.mediaType = "tv";
     const auto televisionRequest = mutations.completeRequest(configured, configured, television, 52, true, start);
     assert(televisionRequest.outcome == SeerrDomainState::MutationOutcome::Applied);
-    assert(televisionRequest.status == "Queued");
+    assert(televisionRequest.status == "Searching for a release");
 
     const auto failedRequest =
         mutations.completeRequest(configured, configured, media("seerr:movie:17"), 53, false, start);

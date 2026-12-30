@@ -11,6 +11,7 @@
 #include "seerr_drive_navigation_controller.hpp"
 
 #include <chrono>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -128,6 +129,15 @@ public:
                 " server=" + std::to_string(selected.target.serverId) + " path=" + selected.target.path,
         };
         return effects;
+    }
+
+    // Request a library or Remux title in Seerr without going through search.
+    // Returns nullopt when the title cannot be requested directly (no TMDB id,
+    // or an episode); the caller then falls back to a Seerr search.
+    [[nodiscard]] std::optional<SeerrCompletionHostEffects> requestLibraryItem(const JellyfinItem& item) {
+        const auto media = seerrRequestMediaFromLibraryItem(item, domain_.pendingRequests());
+        if (!media) return std::nullopt;
+        return requestMedia(*media);
     }
 
     [[nodiscard]] SeerrCompletionHostEffects requestMedia(const SeerrMediaItem& item,

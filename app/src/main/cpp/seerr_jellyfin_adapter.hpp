@@ -6,6 +6,7 @@
 #include <charconv>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct SeerrDeleteRequest {
     std::string itemId;
@@ -75,4 +76,45 @@ inline std::optional<SeerrMediaItem> seerrMediaFromJellyfinItem(const JellyfinIt
     media.available = item.externalAvailable;
     if (!media.valid()) return std::nullopt;
     return media;
+}
+
+// A library or Remux title that Seerr can request directly: a movie or series
+// with a numeric TMDB id. Pending Seerr requests for the same title carry their
+// status across, so asking again shows progress instead of a duplicate request.
+inline std::optional<SeerrMediaItem> seerrRequestMediaFromLibraryItem(const JellyfinItem& item,
+                                                                      const std::vector<SeerrMediaItem>& pending = {}) {
+    if (isSeerrItem(item)) return seerrMediaFromJellyfinItem(item);
+    const char* mediaType = item.type == "Movie" ? "movie" : (item.type == "Series" ? "tv" : nullptr);
+    if (!mediaType || item.tmdbId.empty()) return std::nullopt;
+    int tmdbId = 0;
+    const char* begin = item.tmdbId.data();
+    const char* end = begin + item.tmdbId.size();
+    const auto [parsedEnd, error] = std::from_chars(begin, end, tmdbId);
+    if (error != std::errc{} || parsedEnd != end || tmdbId <= 0) return std::nullopt;
+    SeerrMediaItem media;
+    media.mediaType = mediaType;
+    media.tmdbId = tmdbId;
+    media.id = seerrMediaId(media.mediaType, tmdbId);
+    media.name = item.name;
+    media.overview = item.overview;
+    media.productionYear = item.productionYear;
+    for (const auto& existing : pending) {
+        if (existing.id != media.id) continue;
+        media.requested = existing.requested;
+        media.requestId = existing.requestId;
+        media.mediaStatus = existing.mediaStatus;
+        media.status = existing.status;
+        media.progressLabel = existing.progressLabel;
+        media.progressEta = existing.progressEta;
+        media.progressPercent = existing.progressPercent;
+        break;
+    }
+    return media;
+}
+
+// The title Seerr search should use when a direct request is not possible
+// (an episode, or a title without a TMDB id).
+inline std::string seerrSearchQueryForItem(const JellyfinItem& item) {
+    if (item.type == "Episode" && !item.seriesName.empty()) return item.seriesName;
+    return item.name;
 }

@@ -104,9 +104,9 @@ std::string mediaStatusLabel(int status, bool television) {
     case 1:
         return "Requested";
     case 2:
-        return "Queued";
+        return "Waiting for approval";
     case 3:
-        return "Waiting for download";
+        return "Searching for a release";
     case 4:
         return "Partially available";
     case 5:

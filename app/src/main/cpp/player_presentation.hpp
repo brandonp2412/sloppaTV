@@ -283,10 +283,22 @@ bool renderPlayerTrickplayPresentation(Renderer& renderer, PlayerPresentationUi<
         });
 }
 
+// True while the full-screen loading view replaces the player before the first
+// frame. Shared by the renderer and the key handler so OK means the same thing
+// as the hint on screen.
+inline bool playerLoadingViewActive(bool preparingInitialPlayback, const PlayerScreenState& playerScreenState,
+                                    std::chrono::steady_clock::time_point now) {
+    return preparingInitialPlayback && playerScreenState.preparationOverlayEnabled() &&
+           !playerScreenState.bufferIndicator().playbackStarted() && !playerScreenState.controlsActive(now) &&
+           playerScreenState.trackPicker() == PlayerTrackPicker::None &&
+           !playerScreenState.subtitleOffsetOverlayVisible() && !playerScreenState.skipDisablePromptVisible();
+}
+
 template <typename ArtworkLike>
 void renderPlayerLoadingPresentation(Renderer& renderer, PlayerPresentationUi<ArtworkLike>& ui,
                                      const JellyfinItem& item, const PlayerBufferIndicator& buffer, bool resolving,
-                                     const AppSettings& settings, std::chrono::steady_clock::time_point now) {
+                                     const AppSettings& settings, std::chrono::steady_clock::time_point now,
+                                     bool offerSeerrFallback = false) {
     renderer.rect(0.0f, 0.0f, Renderer::logicalWidth(), Renderer::logicalHeight(), material_tv::background);
     if (ui.drawLoadingBackdrop(item)) {
         // Keep the artwork as atmosphere; the centre column must stay legible.
@@ -316,7 +328,8 @@ void renderPlayerLoadingPresentation(Renderer& renderer, PlayerPresentationUi<Ar
             .subtitle = subtitle,
             .stage = status.stage,
             .detail = status.detail,
-            .hint = "Press Back to cancel",
+            .hint = offerSeerrFallback ? "Press OK to request it in Seerr and wait instead  ·  Back to cancel"
+                                       : "Press Back to cancel",
             .progress = status.progress,
             .animationSeconds = animationSeconds,
             .logicalWidth = Renderer::logicalWidth(),
@@ -349,7 +362,8 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
                               PlaybackCoordinator& playbackCoordinator, PlayerScreenState& playerScreenState,
                               TrickplayPreviewState& trickplayState, const AppSettings& settings,
                               const JellyfinSession& session, ArtworkLike& artwork,
-                              std::chrono::steady_clock::time_point lastInteraction, bool isRemux, bool queueVisible) {
+                              std::chrono::steady_clock::time_point lastInteraction, bool isRemux, bool queueVisible,
+                              bool offerSeerrFallback = false) {
     PlayerPresentationUi<ArtworkLike> ui(renderer, artwork, session, settings, lastInteraction);
     const PlayerStatus status = player.status();
     const auto now = std::chrono::steady_clock::now();
@@ -469,10 +483,8 @@ void renderPlayerPresentation(Renderer& renderer, NativeMediaPlayer& player, Vid
     // Before the first frame, show a dedicated loading view instead of a
     // timeline and transport controls that cannot do anything yet. Pressing
     // Up still reveals the controls (for audio or subtitle choices).
-    if (preparingInitialPlayback && playerScreenState.preparationOverlayEnabled() && !buffer.playbackStarted() &&
-        !playerScreenState.controlsActive(now) && playerScreenState.trackPicker() == PlayerTrackPicker::None &&
-        !playerScreenState.subtitleOffsetOverlayVisible() && !playerScreenState.skipDisablePromptVisible()) {
-        renderPlayerLoadingPresentation(renderer, ui, activeItem, buffer, resolving, settings, now);
+    if (playerLoadingViewActive(preparingInitialPlayback, playerScreenState, now)) {
+        renderPlayerLoadingPresentation(renderer, ui, activeItem, buffer, resolving, settings, now, offerSeerrFallback);
         return;
     }
     const std::string waitStatus = playerWaitStatus(resolving, status == PlayerStatus::Preparing,

@@ -60,6 +60,34 @@ int main() {
     assert(!seerrDeleteRequestFromJellyfinItem(ordinary).has_value());
     assert(!seerrMediaFromJellyfinItem(ordinary).has_value());
 
+    // Library and Remux titles can be requested directly by TMDB id.
+    ordinary.type = "Movie";
+    ordinary.name = "Library movie";
+    const auto direct = seerrRequestMediaFromLibraryItem(ordinary);
+    assert(direct.has_value());
+    assert(direct->id == "seerr:movie:10");
+    assert(direct->name == "Library movie");
+    assert(!direct->requested);
+    SeerrMediaItem pendingMovie;
+    pendingMovie.id = "seerr:movie:10";
+    pendingMovie.requested = true;
+    pendingMovie.status = "Ready in 5m (90%)";
+    const auto known = seerrRequestMediaFromLibraryItem(ordinary, {pendingMovie});
+    assert(known->requested);
+    assert(known->status == "Ready in 5m (90%)");
+    JellyfinItem remuxSeries;
+    remuxSeries.type = "Series";
+    remuxSeries.tmdbId = "77";
+    assert(seerrRequestMediaFromLibraryItem(remuxSeries)->mediaType == "tv");
+    JellyfinItem remuxEpisode;
+    remuxEpisode.type = "Episode";
+    remuxEpisode.tmdbId = "88";
+    remuxEpisode.name = "Pilot";
+    remuxEpisode.seriesName = "Show";
+    assert(!seerrRequestMediaFromLibraryItem(remuxEpisode).has_value());
+    assert(seerrSearchQueryForItem(remuxEpisode) == "Show");
+    assert(seerrSearchQueryForItem(ordinary) == "Library movie");
+
     JellyfinItem invalid = item;
     invalid.tmdbId = "not-a-number";
     assert(seerrDeleteRequestFromJellyfinItem(invalid).has_value());

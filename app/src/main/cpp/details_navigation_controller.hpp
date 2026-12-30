@@ -52,7 +52,8 @@ public:
                                                                    int columns);
     [[nodiscard]] static DetailsNavigationAction handleItemMenu(DetailsScreenState& state, DetailsNavigationKey key,
                                                                 const JellyfinItem& item, bool seerrRequest,
-                                                                bool hasExternalPlayer, bool hasQueue);
+                                                                bool hasExternalPlayer, bool hasQueue,
+                                                                bool canRequestSeerr = false);
     [[nodiscard]] static DetailsNavigationAction handleSeasons(DetailsScreenState& state, DetailsNavigationKey key,
                                                                int columns);
     [[nodiscard]] static DetailsNavigationAction handleEpisodes(DetailsScreenState& state, DetailsNavigationKey key,

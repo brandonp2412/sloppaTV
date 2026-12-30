@@ -189,9 +189,10 @@ DetailsNavigationAction DetailsNavigationController::handlePersonItems(DetailsSc
 
 DetailsNavigationAction DetailsNavigationController::handleItemMenu(DetailsScreenState& state, DetailsNavigationKey key,
                                                                     const JellyfinItem& item, bool seerrRequest,
-                                                                    bool hasExternalPlayer, bool hasQueue) {
+                                                                    bool hasExternalPlayer, bool hasQueue,
+                                                                    bool canRequestSeerr) {
     const int actionCount =
-        static_cast<int>(itemMenuActionIdsFor(item, seerrRequest, hasExternalPlayer, hasQueue).size());
+        static_cast<int>(itemMenuActionIdsFor(item, seerrRequest, hasExternalPlayer, hasQueue, canRequestSeerr).size());
     const ItemMenuScreenCommand command = state.handleItemMenuInput(itemMenuInput(key), actionCount);
     if (command.type == ItemMenuScreenCommandType::Back) return navigationAction(DetailsNavigationActionType::Back);
     if (command.type == ItemMenuScreenCommandType::ConfirmDelete) {
@@ -199,7 +200,7 @@ DetailsNavigationAction DetailsNavigationController::handleItemMenu(DetailsScree
     }
     if (command.type != ItemMenuScreenCommandType::ActivateAction) return {};
 
-    const auto action = state.selectedItemMenuAction(item, seerrRequest, hasExternalPlayer, hasQueue);
+    const auto action = state.selectedItemMenuAction(item, seerrRequest, hasExternalPlayer, hasQueue, canRequestSeerr);
     if (!action) return {};
     if (*action == ItemMenuAction::DeleteMedia && !item.canDelete) return {};
     if (*action == ItemMenuAction::DeleteMedia || *action == ItemMenuAction::DeleteRequest) {

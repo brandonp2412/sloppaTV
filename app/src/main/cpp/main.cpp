@@ -913,6 +913,11 @@ private:
         }
 
         if (screen_ == Screen::Player) {
+            if ((key == AKEYCODE_DPAD_CENTER || key == AKEYCODE_ENTER) && repeatCount == 0 &&
+                remuxSeerrFallbackAvailable()) {
+                abandonStreamForSeerr();
+                return 1;
+            }
             if ((key == AKEYCODE_DPAD_CENTER || key == AKEYCODE_ENTER) &&
                 !playerScreenState_.skipDisablePromptVisible()) {
                 if (playerScreenState_.skipButtonPressPending()) {
@@ -1059,6 +1064,30 @@ private:
             return true;
         }
         return true;
+    }
+
+    // While a Remux stream is still being found or buffered, OK gives up on it
+    // and asks Seerr to download the title instead.
+    [[nodiscard]] bool remuxSeerrFallbackAvailable() const {
+        if (!serverInfo_.isRemux) return false;
+        const bool resolving = playbackCoordinator_.transitionLoading() || playbackCoordinator_.fallbackResolving();
+        const bool preparing = resolving || player_.status() == PlayerStatus::Preparing;
+        if (!playerLoadingViewActive(preparing, playerScreenState_, std::chrono::steady_clock::now())) return false;
+        return canRequestInSeerr(playbackCoordinator_.session().activeItem(), true, seerrApp_.endpoint().configured());
+    }
+
+    void abandonStreamForSeerr() {
+        JellyfinItem target = playbackCoordinator_.session().activeItem();
+        // An episode has no TMDB id of its own; request its series when the
+        // series page it was started from is still known.
+        if (target.type == "Episode") {
+            const JellyfinItem& series = detailsFlow_.state().seriesDetail();
+            if (!series.id.empty() && series.id == target.seriesId) target = series;
+        }
+        __android_log_print(ANDROID_LOG_INFO, kTag, "Remux stream abandoned for a Seerr request: %s",
+                            target.name.c_str());
+        stopPlayback();
+        applyScreenInteractionHostEffects(screenInteractions_.requestInSeerr(target));
     }
 
     void handlePlayerKey(int32_t key, int repeatCount = 0) {

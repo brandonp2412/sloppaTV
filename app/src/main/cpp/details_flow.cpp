@@ -68,8 +68,8 @@ std::vector<std::string> DetailsFlow::detailActions(bool stillWatchingPrompt, bo
 }
 
 std::vector<std::string> DetailsFlow::itemMenuActions(bool seerrRequest, bool hasExternalPlayer, bool hasQueue,
-                                                      bool hiddenFromHome) const {
-    return state_.itemMenuActions(item_, seerrRequest, hasExternalPlayer, hasQueue, hiddenFromHome);
+                                                      bool hiddenFromHome, bool canRequestSeerr) const {
+    return state_.itemMenuActions(item_, seerrRequest, hasExternalPlayer, hasQueue, hiddenFromHome, canRequestSeerr);
 }
 
 DetailsFlowCommand DetailsFlow::handleDetails(DetailsNavigationKey key, bool canAddToSeerr) {
@@ -153,9 +153,9 @@ DetailsFlowCommand DetailsFlow::handlePersonItems(DetailsNavigationKey key, int 
 }
 
 DetailsFlowCommand DetailsFlow::handleItemMenu(DetailsNavigationKey key, bool seerrRequest, bool hasExternalPlayer,
-                                               bool hasQueue) {
-    const DetailsNavigationAction navigation =
-        DetailsNavigationController::handleItemMenu(state_, key, item_, seerrRequest, hasExternalPlayer, hasQueue);
+                                               bool hasQueue, bool canRequestSeerr) {
+    const DetailsNavigationAction navigation = DetailsNavigationController::handleItemMenu(
+        state_, key, item_, seerrRequest, hasExternalPlayer, hasQueue, canRequestSeerr);
     if (navigation.type == DetailsNavigationActionType::Back) return command(DetailsFlowAction::BackToDetails);
     if (navigation.type == DetailsNavigationActionType::ConfirmDelete) {
         return command(seerrRequest ? DetailsFlowAction::ConfirmDeleteRequest : DetailsFlowAction::ConfirmDeleteMedia);
@@ -185,6 +185,9 @@ DetailsFlowCommand DetailsFlow::handleItemMenu(DetailsNavigationKey key, bool se
         return result;
     case ItemMenuAction::RefreshMetadata:
         result.action = DetailsFlowAction::RefreshMetadata;
+        return result;
+    case ItemMenuAction::RequestInSeerr:
+        result.action = DetailsFlowAction::SearchSeerr;
         return result;
     case ItemMenuAction::Back:
         result.action = DetailsFlowAction::None;

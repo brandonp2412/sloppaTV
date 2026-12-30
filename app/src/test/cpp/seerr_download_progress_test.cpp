@@ -9,8 +9,8 @@ int main() {
             seerrDownloadProgressSummary("movie", 3, {{.size = 1000.0, .sizeLeft = 250.0, .timeLeft = "00:10:00"}});
         assert(progress.percent == 75);
         assert(progress.label == "Downloading");
-        assert(progress.eta == "10m left");
-        assert(progress.status == "Downloading 75%  10m left");
+        assert(progress.eta == "Ready in 10m");
+        assert(progress.status == "Ready in 10m (75%)");
     }
 
     {
@@ -21,8 +21,8 @@ int main() {
         const auto progress = seerrDownloadProgressSummary("tv", 3, downloads);
         assert(progress.percent == 40);
         assert(progress.label == "S1E4 downloading");
-        assert(progress.eta == "12m left");
-        assert(progress.status == "S1E4 downloading 40%  12m left");
+        assert(progress.eta == "Ready in 12m");
+        assert(progress.status == "S1E4 ready in 12m (40%)");
     }
 
     {
@@ -40,8 +40,8 @@ int main() {
             seerrDownloadProgressSummary("tv", 3, {{.size = 1000.0, .sizeLeft = 700.0, .timeLeft = "01:00:00"}});
         assert(progress.percent == 30);
         assert(progress.label == "Season pack downloading");
-        assert(progress.eta == "1h left");
-        assert(progress.status == "Season pack downloading 30%  1h left");
+        assert(progress.eta == "Ready in 1h");
+        assert(progress.status == "Season pack ready in 1h (30%)");
     }
 
     {
@@ -64,7 +64,7 @@ int main() {
     {
         const auto progress = seerrDownloadProgressSummary("tv", 4, {{.size = 0.0, .sizeLeft = 0.0, .timeLeft = ""}});
         assert(progress.percent == -1);
-        assert(progress.status == "Partially available, still downloading");
+        assert(progress.status == "Some episodes ready, more downloading");
     }
 
     {

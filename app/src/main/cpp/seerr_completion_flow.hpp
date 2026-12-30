@@ -88,6 +88,9 @@ public:
         effects.syncHome = true;
         effects.clearError = true;
         effects.refreshStorage = true;
+        // Say where to look next: progress and the ready time show on Home.
+        effects.notice = "REQUESTED IN SEERR. PROGRESS SHOWS UNDER SEERR REQUESTS ON HOME";
+        effects.noticeSeconds = 6;
         return effects;
     }
 

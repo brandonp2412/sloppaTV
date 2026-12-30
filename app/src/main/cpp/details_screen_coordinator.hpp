@@ -104,10 +104,11 @@ public:
         return effects;
     }
 
-    [[nodiscard]] DetailsScreenEffects handleItemMenu(DetailsNavigationKey key) {
+    [[nodiscard]] DetailsScreenEffects handleItemMenu(DetailsNavigationKey key, bool canRequestSeerr = false) {
         DetailsScreenEffects effects;
         applyCommand(details_.handleItemMenu(key, isSeerrItem(details_.item()),
-                                             settingsFlow_.selectedExternalPlayer().has_value(), !queueState_.empty()),
+                                             settingsFlow_.selectedExternalPlayer().has_value(), !queueState_.empty(),
+                                             canRequestSeerr),
                      effects);
         return effects;
     }

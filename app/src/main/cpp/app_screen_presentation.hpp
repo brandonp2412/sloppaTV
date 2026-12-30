@@ -141,8 +141,9 @@ void renderAppScreenFrame(AppScreenPresentationFrame<UiLike, ArtworkLike> frame)
         case Screen::ItemMenu:
             renderContentDetails(
                 frame.renderer, frame.ui, frame.detailsFlow.item(), frame.detailsFlow.state(),
-                frame.detailsFlow.detailActions(frame.playbackCoordinator.continuation().stillWatchingPrompt(),
-                                                frame.serverInfo.isRemux && frame.seerrConfigured),
+                frame.detailsFlow.detailActions(
+                    frame.playbackCoordinator.continuation().stillWatchingPrompt(),
+                    canRequestInSeerr(frame.detailsFlow.item(), frame.serverInfo.isRemux, frame.seerrConfigured)),
                 frame.settings, frame.playbackCoordinator.continuation().stillWatchingPrompt(),
                 frame.screen == Screen::ItemMenu);
             break;
@@ -170,10 +171,12 @@ void renderAppScreenFrame(AppScreenPresentationFrame<UiLike, ArtworkLike> frame)
             renderContentSeerrSeasonPicker(frame.renderer, frame.ui, frame.seerrDomain.seasonPicker);
             break;
         case Screen::Player:
-            renderPlayerPresentation(frame.renderer, frame.player, frame.videoSurface, frame.playbackCoordinator,
-                                     frame.playerScreenState, frame.trickplayState, frame.settings, frame.session,
-                                     frame.artwork, frame.lastInteraction, frame.serverInfo.isRemux,
-                                     frame.queueState.overlayActive());
+            renderPlayerPresentation(
+                frame.renderer, frame.player, frame.videoSurface, frame.playbackCoordinator, frame.playerScreenState,
+                frame.trickplayState, frame.settings, frame.session, frame.artwork, frame.lastInteraction,
+                frame.serverInfo.isRemux, frame.queueState.overlayActive(),
+                frame.serverInfo.isRemux &&
+                    canRequestInSeerr(frame.playbackCoordinator.session().activeItem(), true, frame.seerrConfigured));
             break;
         }
     };
@@ -188,7 +191,8 @@ void renderAppScreenFrame(AppScreenPresentationFrame<UiLike, ArtworkLike> frame)
             actions = frame.detailsFlow.itemMenuActions(
                 isSeerrItem(frame.detailsFlow.item()),
                 SettingsActionController::selectedExternalPlayer(frame.settings, frame.externalPlayers).has_value(),
-                !frame.queueState.empty(), frame.itemHiddenFromHome);
+                !frame.queueState.empty(), frame.itemHiddenFromHome,
+                canRequestInSeerr(frame.detailsFlow.item(), frame.serverInfo.isRemux, frame.seerrConfigured));
         }
         renderItemMenuPresentation(frame.renderer, frame.ui, frame.detailsFlow.item(), frame.detailsFlow.state(),
                                    actions, Renderer::logicalWidth(), Renderer::logicalHeight());

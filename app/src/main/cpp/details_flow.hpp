@@ -63,13 +63,13 @@ public:
 
     [[nodiscard]] std::vector<std::string> detailActions(bool stillWatchingPrompt, bool canAddToSeerr = false) const;
     [[nodiscard]] std::vector<std::string> itemMenuActions(bool seerrRequest, bool hasExternalPlayer, bool hasQueue,
-                                                           bool hiddenFromHome) const;
+                                                           bool hiddenFromHome, bool canRequestSeerr = false) const;
 
     [[nodiscard]] DetailsFlowCommand handleDetails(DetailsNavigationKey key, bool canAddToSeerr = false);
     [[nodiscard]] DetailsFlowCommand handleCast(DetailsNavigationKey key, int columns);
     [[nodiscard]] DetailsFlowCommand handlePersonItems(DetailsNavigationKey key, int columns);
     [[nodiscard]] DetailsFlowCommand handleItemMenu(DetailsNavigationKey key, bool seerrRequest, bool hasExternalPlayer,
-                                                    bool hasQueue);
+                                                    bool hasQueue, bool canRequestSeerr = false);
     [[nodiscard]] DetailsFlowCommand handleSeasons(DetailsNavigationKey key, int columns);
     [[nodiscard]] DetailsFlowCommand handleEpisodes(DetailsNavigationKey key, int columns);
 

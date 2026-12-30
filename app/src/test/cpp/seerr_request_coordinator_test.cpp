@@ -126,12 +126,12 @@ int main() {
 
     auto completion = coordinator.complete(configuredEndpoint(), configuredEndpoint(), media(), 77, true, now);
     assert(completion.outcome == SeerrDomainState::MutationOutcome::Applied);
-    assert(completion.status == "Queued for download");
+    assert(completion.status == "Searching for a release");
     const auto* requestedSearchResult = domain.findSearchResult("seerr:movie:10");
     assert(requestedSearchResult != nullptr);
     assert(requestedSearchResult->requested);
     assert(requestedSearchResult->requestId == 77);
-    assert(requestedSearchResult->status == "Queued for download");
+    assert(requestedSearchResult->status == "Searching for a release");
     assert(domain.pendingRequests().size() == 1);
     assert(domain.pendingRequests().front().requestId == 77);
 

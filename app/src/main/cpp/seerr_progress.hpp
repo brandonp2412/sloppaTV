@@ -51,15 +51,15 @@ inline std::string seerrCompactTimeLeft(std::string value) {
     if (totalSeconds >= 86400) {
         const int64_t d = totalSeconds / 86400;
         const int64_t h = (totalSeconds % 86400) / 3600;
-        return h > 0 ? std::to_string(d) + "d " + std::to_string(h) + "h left" : std::to_string(d) + "d left";
+        return h > 0 ? std::to_string(d) + "d " + std::to_string(h) + "h" : std::to_string(d) + "d";
     }
     if (totalSeconds >= 3600) {
         const int64_t h = totalSeconds / 3600;
         const int64_t m = (totalSeconds % 3600) / 60;
-        return m > 0 ? std::to_string(h) + "h " + std::to_string(m) + "m left" : std::to_string(h) + "h left";
+        return m > 0 ? std::to_string(h) + "h " + std::to_string(m) + "m" : std::to_string(h) + "h";
     }
-    if (totalSeconds >= 60) return std::to_string(totalSeconds / 60) + "m left";
-    return "<1m left";
+    if (totalSeconds >= 60) return std::to_string(totalSeconds / 60) + "m";
+    return "<1m";
 }
 
 inline std::string seerrProgressLabel(const std::string& mediaType, int seasonNumber, int episodeNumber, int percent) {
@@ -73,18 +73,32 @@ inline std::string seerrProgressLabel(const std::string& mediaType, int seasonNu
     return complete ? "Season pack downloaded" : "Season pack downloading";
 }
 
+// The chip beside a download: when it becomes watchable, not how long the
+// download client thinks is left.
 inline std::string seerrProgressEta(int percent, const std::string& timeLeft) {
     if (percent < 0) return {};
-    if (percent >= 100) return "Waiting for import";
-    return seerrCompactTimeLeft(timeLeft);
+    if (percent >= 100) return "Importing";
+    const std::string remaining = seerrCompactTimeLeft(timeLeft);
+    return remaining.empty() ? std::string{} : "Ready in " + remaining;
 }
 
+// One line for places without a chip, such as search cards: what will be
+// watchable first and when, for example "S1E1 ready in 11m (63%)".
 inline std::string seerrProgressStatus(const std::string& mediaType, int seasonNumber, int episodeNumber, int percent,
                                        const std::string& timeLeft) {
     if (percent < 0) return {};
-    std::string result =
-        seerrProgressLabel(mediaType, seasonNumber, episodeNumber, percent) + " " + std::to_string(percent) + "%";
-    const std::string eta = seerrProgressEta(percent, timeLeft);
-    if (!eta.empty()) result += "  " + eta;
-    return result;
+    std::string subject;
+    if (mediaType != "movie") {
+        subject = seasonNumber >= 0 && episodeNumber >= 0
+                      ? "S" + std::to_string(seasonNumber) + "E" + std::to_string(episodeNumber)
+                      : std::string("Season pack");
+    }
+    if (percent >= 100) return subject.empty() ? "Downloaded, ready soon" : subject + " downloaded, ready soon";
+    const std::string remaining = seerrCompactTimeLeft(timeLeft);
+    const std::string percentText = std::to_string(percent) + "%";
+    if (remaining.empty()) {
+        return (subject.empty() ? std::string("Downloading") : subject + " downloading") + " " + percentText;
+    }
+    return (subject.empty() ? std::string("Ready") : subject + " ready") + " in " + remaining + " (" + percentText +
+           ")";
 }

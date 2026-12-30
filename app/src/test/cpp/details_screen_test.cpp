@@ -33,12 +33,24 @@ int main() {
     assert(std::find(actions.begin(), actions.end(), "MORE") == actions.end());
     assert(actions.back() == "BACK");
     const auto remuxSeerrActions = state.actions(series, false, true);
-    assert(std::find(remuxSeerrActions.begin(), remuxSeerrActions.end(), "ADD TO SEERR") != remuxSeerrActions.end());
-    assert(std::find(actions.begin(), actions.end(), "ADD TO SEERR") == actions.end());
+    assert(std::find(remuxSeerrActions.begin(), remuxSeerrActions.end(), "REQUEST IN SEERR") !=
+           remuxSeerrActions.end());
+    assert(std::find(actions.begin(), actions.end(), "REQUEST IN SEERR") == actions.end());
     JellyfinItem episode;
     episode.type = "Episode";
     const auto episodeActions = detailActionIdsFor(episode, true);
-    assert(std::find(episodeActions.begin(), episodeActions.end(), DetailsAction::AddToSeerr) == episodeActions.end());
+    // A Remux episode can still be requested: its series is asked for in Seerr.
+    assert(std::find(episodeActions.begin(), episodeActions.end(), DetailsAction::AddToSeerr) != episodeActions.end());
+    assert(canRequestInSeerr(episode, true, true));
+    assert(!canRequestInSeerr(episode, false, true));
+    assert(!canRequestInSeerr(episode, true, false));
+    assert(canRequestInSeerr(series, false, true));
+    JellyfinItem libraryMovie;
+    libraryMovie.type = "Movie";
+    assert(!canRequestInSeerr(libraryMovie, false, true));
+    assert(canRequestInSeerr(libraryMovie, true, true));
+    assert(itemMenuActionIdsFor(libraryMovie, false, false, false, true).front() == ItemMenuAction::RequestInSeerr);
+    assert(itemMenuActionIdsFor(libraryMovie, false, false, false).front() != ItemMenuAction::RequestInSeerr);
     episode.positionTicks = 2'400'000'000;
     const auto resumedActions = detailActionIdsFor(episode);
     assert(resumedActions[0] == DetailsAction::StartPlayback);

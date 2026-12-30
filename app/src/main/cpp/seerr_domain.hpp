@@ -323,7 +323,7 @@ public:
                 .status = {},
             };
         }
-        std::string status = requestedItem.television() ? "Queued" : "Queued for download";
+        std::string status = "Searching for a release";
         requests_.markRequestSucceeded(std::move(requestedItem), requestId, status, now);
         return {
             .outcome = MutationOutcome::Applied,

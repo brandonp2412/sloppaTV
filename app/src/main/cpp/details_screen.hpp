@@ -62,6 +62,15 @@ enum class DetailsAction {
     Back,
 };
 
+// Seerr can fetch anything a Remux server only streams, and can fill in the
+// missing seasons of a series already in a Jellyfin library. A movie that is in
+// the Jellyfin library has nothing left to request.
+inline bool canRequestInSeerr(const JellyfinItem& item, bool isRemux, bool seerrConfigured) {
+    if (!seerrConfigured) return false;
+    if (isRemux) return item.type == "Movie" || item.type == "Series" || item.type == "Episode";
+    return item.type == "Series";
+}
+
 inline std::vector<DetailsAction> detailActionIdsFor(const JellyfinItem& item, bool canAddToSeerr = false) {
     std::vector<DetailsAction> result;
     result.reserve(10);
@@ -70,7 +79,8 @@ inline std::vector<DetailsAction> detailActionIdsFor(const JellyfinItem& item, b
     if (item.type == "Series") result.push_back(DetailsAction::OpenEpisodes);
     result.push_back(DetailsAction::ToggleFavorite);
     result.push_back(DetailsAction::TogglePlayed);
-    if (canAddToSeerr && (item.type == "Movie" || item.type == "Series")) result.push_back(DetailsAction::AddToSeerr);
+    if (canAddToSeerr && (item.type == "Movie" || item.type == "Series" || item.type == "Episode"))
+        result.push_back(DetailsAction::AddToSeerr);
     if (!item.people.empty()) result.push_back(DetailsAction::OpenCast);
     if (item.type != "Series") result.push_back(DetailsAction::OpenItemMenu);
     result.push_back(DetailsAction::Back);
@@ -95,7 +105,7 @@ inline std::string detailsActionLabel(DetailsAction action, const JellyfinItem& 
     case DetailsAction::TogglePlayed:
         return item.played ? "MARK UNWATCHED" : "MARK WATCHED";
     case DetailsAction::AddToSeerr:
-        return "ADD TO SEERR";
+        return "REQUEST IN SEERR";
     case DetailsAction::OpenCast:
         return "CAST";
     case DetailsAction::OpenItemMenu:
@@ -179,15 +189,18 @@ enum class ItemMenuAction {
     RefreshMetadata,
     DeleteMedia,
     DeleteRequest,
+    RequestInSeerr,
     Back,
 };
 
 inline std::vector<ItemMenuAction> itemMenuActionIdsFor(const JellyfinItem& item, bool seerrRequest,
-                                                        bool hasExternalPlayer, bool hasQueue) {
+                                                        bool hasExternalPlayer, bool hasQueue,
+                                                        bool canRequestSeerr = false) {
     if (seerrRequest) return {ItemMenuAction::DeleteRequest, ItemMenuAction::Back};
 
     std::vector<ItemMenuAction> result;
-    result.reserve(9);
+    result.reserve(10);
+    if (canRequestSeerr) result.push_back(ItemMenuAction::RequestInSeerr);
     if (hasExternalPlayer) result.push_back(ItemMenuAction::PlayExternal);
     if (hasQueue) result.push_back(ItemMenuAction::ViewQueue);
     result.push_back(ItemMenuAction::ToggleFavorite);
@@ -219,6 +232,8 @@ inline std::string itemMenuActionLabel(ItemMenuAction action, const JellyfinItem
         return "DELETE MEDIA";
     case ItemMenuAction::DeleteRequest:
         return "DELETE REQUEST";
+    case ItemMenuAction::RequestInSeerr:
+        return "REQUEST IN SEERR";
     case ItemMenuAction::Back:
         return "BACK";
     }
@@ -369,9 +384,9 @@ public:
     }
 
     [[nodiscard]] std::vector<std::string> itemMenuActions(const JellyfinItem& item, bool seerrRequest,
-                                                           bool hasExternalPlayer, bool hasQueue,
-                                                           bool hiddenFromHome) const {
-        const auto ids = itemMenuActionIdsFor(item, seerrRequest, hasExternalPlayer, hasQueue);
+                                                           bool hasExternalPlayer, bool hasQueue, bool hiddenFromHome,
+                                                           bool canRequestSeerr = false) const {
+        const auto ids = itemMenuActionIdsFor(item, seerrRequest, hasExternalPlayer, hasQueue, canRequestSeerr);
         std::vector<std::string> result;
         result.reserve(ids.size());
         for (ItemMenuAction action : ids) result.push_back(itemMenuActionLabel(action, item, hiddenFromHome));
@@ -379,8 +394,9 @@ public:
     }
 
     [[nodiscard]] std::optional<ItemMenuAction> selectedItemMenuAction(const JellyfinItem& item, bool seerrRequest,
-                                                                       bool hasExternalPlayer, bool hasQueue) const {
-        const auto ids = itemMenuActionIdsFor(item, seerrRequest, hasExternalPlayer, hasQueue);
+                                                                       bool hasExternalPlayer, bool hasQueue,
+                                                                       bool canRequestSeerr = false) const {
+        const auto ids = itemMenuActionIdsFor(item, seerrRequest, hasExternalPlayer, hasQueue, canRequestSeerr);
         if (itemMenuSelection_ < 0 || itemMenuSelection_ >= static_cast<int>(ids.size())) return std::nullopt;
         return ids[static_cast<size_t>(itemMenuSelection_)];
     }
