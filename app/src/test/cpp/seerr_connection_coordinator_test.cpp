@@ -13,7 +13,9 @@ struct Submission {
 };
 
 struct FakeAsyncExecutor {
-    bool connect(std::string server, JellyfinSession jellyfin, bool announce) {
+    bool connect(std::string server, JellyfinSession jellyfin, bool announce,
+                 std::vector<JellyfinSession> fallbacks = {}) {
+        lastFallbacks = std::move(fallbacks);
         submissions.push_back({
             .server = std::move(server),
             .jellyfin = std::move(jellyfin),
@@ -23,6 +25,7 @@ struct FakeAsyncExecutor {
     }
 
     bool accept = true;
+    std::vector<JellyfinSession> lastFallbacks;
     std::vector<Submission> submissions;
 };
 
@@ -54,9 +57,12 @@ int main() {
     assert(async.submissions.empty());
     assert(!domain.connection().connecting());
 
-    plan = coordinator.prepare("https://seerr.example.nz", session());
+    JellyfinSession fallback = session();
+    fallback.server = "https://other-jellyfin.example.nz";
+    plan = coordinator.prepare("https://seerr.example.nz", session(), {fallback});
     assert(plan.action == SeerrDomainState::ConnectAction::Submit);
     assert(plan.ready());
+    assert(plan.fallbackAuthorizers.size() == 1);
     assert(plan.server == "https://seerr.example.nz");
     assert(plan.jellyfin.userId == "user-1");
     assert(domain.connection().connecting());
@@ -70,6 +76,7 @@ int main() {
     assert(async.submissions.front().server == "https://seerr.example.nz");
     assert(async.submissions.front().jellyfin.userId == "user-1");
     assert(async.submissions.front().announce);
+    assert(async.lastFallbacks.size() == 1 && async.lastFallbacks.front().server == fallback.server);
 
     assert(!coordinator.submit(std::move(duplicate), false));
     assert(async.submissions.size() == 1);

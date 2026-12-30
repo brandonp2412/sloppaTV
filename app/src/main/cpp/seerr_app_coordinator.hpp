@@ -11,10 +11,12 @@
 #include "seerr_drive_navigation_controller.hpp"
 
 #include <chrono>
+#include <functional>
 #include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 template <typename T>
 inline constexpr bool isSeerrAppCompletionV = std::is_same_v<std::remove_cvref_t<T>, SeerrDeleteCompletion> ||
@@ -46,6 +48,11 @@ public:
         domain_.resetStorageForSessionClear();
     }
 
+    // Other saved profiles that may authorize Seerr when the active server cannot.
+    void setFallbackAuthorizers(std::function<std::vector<JellyfinSession>()> provider) {
+        fallbackAuthorizers_ = std::move(provider);
+    }
+
     void invalidateStorage() { domain_.invalidateStorageTargets(); }
 
     [[nodiscard]] SeerrEndpoint endpoint() const {
@@ -59,7 +66,8 @@ public:
 
     [[nodiscard]] SeerrCompletionHostEffects connect(bool announce = true) {
         SeerrCompletionHostEffects effects;
-        auto plan = connection_.prepare(settings_.seerrServer, session_);
+        auto plan = connection_.prepare(settings_.seerrServer, session_,
+                                        fallbackAuthorizers_ ? fallbackAuthorizers_() : std::vector<JellyfinSession>{});
         switch (plan.action) {
         case SeerrDomainState::ConnectAction::AlreadyConnecting:
             return effects;
@@ -295,6 +303,7 @@ private:
     DetailsFlow& details_;
     AppSettings& settings_;
     JellyfinSession& session_;
+    std::function<std::vector<JellyfinSession>()> fallbackAuthorizers_;
     bool& loading_;
     NavigationStack<Screen>& navigation_;
     Screen& screen_;

@@ -3,6 +3,7 @@
 #include <cassert>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 template <typename T> ApiValueResult<T> success(T value) {
@@ -98,5 +99,40 @@ int main() {
     assert(authenticateFailed.failedStage == SeerrQuickConnectStage::AuthenticateSeerr);
     assert(authenticateFailed.error == "auth failed");
     assert(authenticateFailed.sessionCookie.empty());
+    // The active Remux profile cannot authorize Seerr; another saved Jellyfin profile can.
+    JellyfinSession remux{
+        .server = "https://remux.example.nz", .username = "me", .userId = "r1", .token = "t1", .deviceId = {}};
+    JellyfinSession jelly{
+        .server = "https://jellyfin.example.nz", .username = "lounge", .userId = "j1", .token = "t2", .deviceId = {}};
+    JellyfinSession sameServer{
+        .server = "https://remux.example.nz", .username = "x", .userId = "r2", .token = "t3", .deviceId = {}};
+    JellyfinSession invalid{
+        .server = "https://other.example.nz", .username = {}, .userId = {}, .token = {}, .deviceId = {}};
+    auto authorizers = seerrQuickConnectAuthorizers(remux, {sameServer, jelly, invalid, jelly});
+    assert(authorizers.size() == 2);
+    assert(authorizers[0].userId == "r1" && authorizers[1].userId == "j1");
+
+    std::vector<std::string> tried;
+    auto viaFallback =
+        authorizeSeerrQuickConnectCode(authorizers, "CODE", [&](const JellyfinSession& s, const std::string& code) {
+            assert(code == "CODE");
+            tried.push_back(s.userId);
+            return s.userId == "j1" ? success(true) : failure<bool>("HTTP 404");
+        });
+    assert(viaFallback.ok && viaFallback.value);
+    assert((tried == std::vector<std::string>{"r1", "j1"}));
+
+    tried.clear();
+    auto allFail =
+        authorizeSeerrQuickConnectCode(authorizers, "CODE", [&](const JellyfinSession& s, const std::string&) {
+            tried.push_back(s.userId);
+            return failure<bool>(s.userId == "r1" ? "HTTP 404" : "HTTP 401");
+        });
+    assert(!allFail.ok && allFail.error == "HTTP 404");
+    assert(tried.size() == 2);
+
+    auto none = authorizeSeerrQuickConnectCode(
+        {}, "CODE", [&](const JellyfinSession&, const std::string&) { return success(true); });
+    assert(!none.ok);
     return 0;
 }

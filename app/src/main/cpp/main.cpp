@@ -454,6 +454,13 @@ public:
         pendingDeepLinkItemId_ = launchRequest.itemId;
         pendingSearchQuery_ = launchRequest.searchQuery;
         accountSession_.load();
+        seerrApp_.setFallbackAuthorizers([this] {
+            std::vector<JellyfinSession> saved;
+            for (std::size_t i = 0; i < accountFlow_.savedSessionCount(); ++i) {
+                if (const JellyfinSession* session = accountFlow_.savedSession(i)) saved.push_back(*session);
+            }
+            return saved;
+        });
         homeResume_.restore(dataPath_);
         if (const std::string warning = accountSession_.takeWarning(); !warning.empty())
             __android_log_print(ANDROID_LOG_WARN, kTag, "Unable to read session: %s", warning.c_str());

@@ -64,11 +64,19 @@ public:
         : requestClient_(requestClient), searchClient_(searchClient), jellyfinClient_(jellyfinClient), tasks_(tasks),
           completions_(completions) {}
 
-    bool connect(std::string server, JellyfinSession jellyfin, bool announce) {
-        return tasks_.submit([this, server = std::move(server), jellyfin = std::move(jellyfin), announce] {
+    bool connect(std::string server, JellyfinSession jellyfin, bool announce,
+                 std::vector<JellyfinSession> fallbackAuthorizers = {}) {
+        return tasks_.submit([this, server = std::move(server), jellyfin = std::move(jellyfin), announce,
+                              fallbackAuthorizers = std::move(fallbackAuthorizers)] {
+            const auto authorizers = seerrQuickConnectAuthorizers(jellyfin, fallbackAuthorizers);
             auto result = runSeerrQuickConnect(
                 [&] { return requestClient_.initiateQuickConnect(server); },
-                [&](const std::string& code) { return jellyfinClient_.authorizeQuickConnectCode(jellyfin, code); },
+                [&](const std::string& code) {
+                    return authorizeSeerrQuickConnectCode(
+                        authorizers, code, [&](const JellyfinSession& session, const std::string& value) {
+                            return jellyfinClient_.authorizeQuickConnectCode(session, value);
+                        });
+                },
                 [&](const SeerrQuickConnectRequest& request) {
                     return requestClient_.authenticateQuickConnect(server, request);
                 });

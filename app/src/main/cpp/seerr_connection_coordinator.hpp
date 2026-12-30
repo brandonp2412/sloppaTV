@@ -6,11 +6,13 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 struct SeerrConnectPlan {
     SeerrDomainState::ConnectAction action = SeerrDomainState::ConnectAction::MissingServer;
     std::string server;
     JellyfinSession jellyfin;
+    std::vector<JellyfinSession> fallbackAuthorizers;
 
     [[nodiscard]] bool ready() const { return action == SeerrDomainState::ConnectAction::Submit; }
 };
@@ -24,25 +26,30 @@ template <typename AsyncExecutor> class SeerrConnectionCoordinator {
 public:
     SeerrConnectionCoordinator(SeerrDomainState& domain, AsyncExecutor& async) : domain_(domain), async_(async) {}
 
-    [[nodiscard]] SeerrConnectPlan prepare(std::string server, JellyfinSession jellyfin) {
+    [[nodiscard]] SeerrConnectPlan prepare(std::string server, JellyfinSession jellyfin,
+                                           std::vector<JellyfinSession> fallbackAuthorizers = {}) {
         const auto action = domain_.prepareConnect(server, jellyfin.valid());
         if (action != SeerrDomainState::ConnectAction::Submit) {
             return {
                 .action = action,
                 .server = {},
                 .jellyfin = {},
+                .fallbackAuthorizers = {},
             };
         }
         return {
             .action = action,
             .server = std::move(server),
             .jellyfin = std::move(jellyfin),
+            .fallbackAuthorizers = std::move(fallbackAuthorizers),
         };
     }
 
     bool submit(SeerrConnectPlan plan, bool announce) {
         if (!plan.ready()) return false;
-        if (async_.connect(std::move(plan.server), std::move(plan.jellyfin), announce)) return true;
+        if (async_.connect(std::move(plan.server), std::move(plan.jellyfin), announce,
+                           std::move(plan.fallbackAuthorizers)))
+            return true;
         domain_.connection().failConnect();
         return false;
     }
