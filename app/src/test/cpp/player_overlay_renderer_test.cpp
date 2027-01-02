@@ -36,9 +36,14 @@ struct FakeRenderer {
 
     void triangle(float, float, float, float, float, float, TestColor) { ++triangles; }
 
-    void textVerticallyCentered(float, float, float, float, std::string_view value, TestColor, float) {
+    void textVerticallyCentered(float, float y, float height, float scale, std::string_view value, TestColor,
+                                float maxWidth) {
         ++centeredTexts;
         buttonLabel = std::string(value);
+        buttonLabelY = y;
+        buttonLabelHeight = height;
+        buttonLabelScale = scale;
+        buttonLabelMaxWidth = maxWidth;
     }
 
     std::vector<float> gradientY;
@@ -51,6 +56,10 @@ struct FakeRenderer {
     int centeredTexts = 0;
     std::string subtitle;
     std::string buttonLabel;
+    float buttonLabelY = 0.0f;
+    float buttonLabelHeight = 0.0f;
+    float buttonLabelScale = 0.0f;
+    float buttonLabelMaxWidth = 0.0f;
 };
 
 TestColor color(float, float, float, float alpha) {
@@ -85,8 +94,15 @@ int main() {
             .subtitleCornerRadius = 24.0f,
             .text = color(1.0f, 1.0f, 1.0f, 1.0f),
         },
-        [&](std::string_view value, float, float, int) {
+        [&](std::string_view value, float scale, float width, int lines) {
             ++fitCalls;
+            if (value == "Skip Intro") {
+                // The skip label is fitted to one line beside the icon, and the fitted text is what gets drawn.
+                assert(scale == 1.82f);
+                assert(width == 224.0f);
+                assert(lines == 1);
+                return std::string("Skip");
+            }
             return std::string(value);
         },
         [&](float x, float y, float width, float height, bool focused, bool primary) {
@@ -113,7 +129,11 @@ int main() {
     assert(renderer.outlinedTexts == 1);
     assert(renderer.subtitle == "Hello");
     assert(buttonCalls == 1);
-    assert(renderer.buttonLabel == "Skip Intro");
+    assert(renderer.buttonLabel == "Skip");
+    assert(renderer.buttonLabelY == 730.0f);
+    assert(renderer.buttonLabelHeight == 74.0f);
+    assert(renderer.buttonLabelScale == 1.82f);
+    assert(renderer.buttonLabelMaxWidth == 40.0f); // measured width of the fitted label
     assert(renderer.icons == std::vector{ui_icons::Glyph::Next});
     assert(renderer.roundedRects == 2);
     assert(fitCalls == 2);
